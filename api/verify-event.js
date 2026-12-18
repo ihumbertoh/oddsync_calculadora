@@ -180,10 +180,22 @@ async function trySofaScore(teamA, teamB, targetDate) {
   return null;
 }
 
+function normalizeEspnQuery(name) {
+  return String(name || '')
+    .trim()
+    .replace(/\bny\b/gi, 'New York')
+    .replace(/\bla\b/gi, 'Los Angeles')
+    .replace(/\bno\b/gi, 'New Orleans')
+    .replace(/\bgs\b/gi, 'Golden State')
+    .replace(/\bsa\b/gi, 'San Antonio')
+    .replace(/\bokc\b/gi, 'Oklahoma City');
+}
+
 async function fetchEspnTeamCandidates(teamName) {
+  const expanded = normalizeEspnQuery(teamName);
   const data = await fetchJsonWithTimeout(
     `https://site.web.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(
-      teamName
+      expanded
     )}&limit=5&mode=prefix&type=team`,
     {},
     3800
@@ -195,7 +207,7 @@ async function fetchEspnTeamCandidates(teamName) {
       item?.sport &&
       item?.league &&
       item?.displayName &&
-      teamsMatch(teamName, item.displayName)
+      (teamsMatch(teamName, item.displayName) || teamsMatch(expanded, item.displayName))
   );
 }
 
