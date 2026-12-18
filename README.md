@@ -19,10 +19,3 @@ Calculadora de surebets e painel pessoal para monitoramento de lucro diário, co
   - Persistência automática via `localStorage`.
   - Exportação e importação de backup em JSON.
 
-## Como rodar localmente
-
-```bash
-git clone [https://github.com/ihumbertoh/oddsync_calculadora.git](https://github.com/ihumbertoh/oddsync_calculadora.git)
-cd oddsync_calculadora
-npm install
-npm run dev
