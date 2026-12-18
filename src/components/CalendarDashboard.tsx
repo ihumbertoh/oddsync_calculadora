@@ -6,7 +6,6 @@ import {
   Download,
   Pencil,
   Target,
-  Zap,
 } from 'lucide-react';
 import { MonthlyGoals, SurebetRecord } from '../types/surebet';
 import {
@@ -19,6 +18,7 @@ import {
   getYearMonthKey,
   parseFlexibleNumber,
 } from '../utils/format';
+import { BrandLogo } from './BrandLogo';
 import { DayDetailModal } from './DayDetailModal';
 
 interface CalendarDashboardProps {
@@ -248,7 +248,7 @@ export const CalendarDashboard: React.FC<CalendarDashboardProps> = ({
           !(node instanceof HTMLElement && node.dataset.exportIgnore === 'true'),
       });
       const link = document.createElement('a');
-      link.download = `oddsync-resultados-${ymKey}.png`;
+      link.download = `100calculator-resultados-${ymKey}.png`;
       link.href = dataUrl;
       link.click();
     } catch {
@@ -310,21 +310,9 @@ export const CalendarDashboard: React.FC<CalendarDashboardProps> = ({
         ref={exportCardRef}
         className="mx-auto max-w-4xl rounded-2xl border border-[#222834] bg-[#0B0E11] p-4 sm:p-6 shadow-2xl"
       >
-        {/* Cabeçalho interno estilo OddSync */}
+        {/* Cabeçalho interno 100Calculator */}
         <div className="flex items-center justify-between pb-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-amber-400/40 bg-gradient-to-br from-amber-500/25 via-amber-500/10 to-emerald-500/20">
-              <Zap className="h-3.5 w-3.5 text-amber-300" />
-            </div>
-            <div className="leading-tight">
-              <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-sm font-extrabold tracking-tight text-transparent">
-                OddSync
-              </span>
-              <span className="ml-1.5 text-[11px] font-medium text-slate-400">
-                Calculadora de Surebet
-              </span>
-            </div>
-          </div>
+          <BrandLogo size="sm" subtitleLayout="inline" />
           <span className="text-xs font-medium text-slate-400">
             Calendário de resultados
           </span>

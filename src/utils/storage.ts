@@ -80,7 +80,7 @@ export function exportAppDataJSON(data: AppData): void {
   const a = document.createElement('a');
   const today = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `oddsync-backup-${today}.json`;
+  a.download = `100calculator-backup-${today}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

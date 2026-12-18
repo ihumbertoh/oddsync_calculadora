@@ -6,7 +6,6 @@ import {
   Equal,
   ListChecks,
   Settings,
-  Zap,
 } from 'lucide-react';
 import { AppData, SurebetRecord } from './types/surebet';
 import {
@@ -17,6 +16,7 @@ import {
 import { generateDemoData } from './utils/demoData';
 import { getTodayISO } from './utils/format';
 import { BasicCalculator } from './components/BasicCalculator';
+import { BrandLogo } from './components/BrandLogo';
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { CalculatorView } from './components/CalculatorView';
 import { CurrencyConverter } from './components/CurrencyConverter';
@@ -193,19 +193,7 @@ export function App() {
       <header className="sticky top-0 z-30 border-b border-[#222834] bg-[#0B0E11]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-gradient-to-br from-amber-500/25 via-amber-500/10 to-emerald-500/20 shadow-[0_0_16px_rgba(245,158,11,0.25)]">
-              <Zap className="h-4.5 w-4.5 text-amber-300" />
-            </div>
-            <div className="leading-tight">
-              <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-lg font-extrabold tracking-tight text-transparent drop-shadow-[0_0_12px_rgba(245,158,11,0.25)]">
-                OddSync
-              </span>
-              <span className="block text-[11px] font-medium tracking-wide text-slate-400">
-                Calculadora de Surebet
-              </span>
-            </div>
-          </div>
+          <BrandLogo size="md" subtitleLayout="stacked" />
 
           {/* Navigation Tabs */}
           <nav className="flex items-center gap-1 rounded-full border border-[#222834] bg-[#12151A] p-1">

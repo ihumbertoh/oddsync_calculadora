@@ -1,10 +1,17 @@
-const CACHE_NAME = 'oddsync-static-v1';
+const CACHE_NAME = '100calculator-static-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['./', './index.html', './manifest.webmanifest', './favicon.svg'])
+      cache.addAll([
+        './',
+        './index.html',
+        './manifest.webmanifest',
+        './favicon.svg',
+        './icons/icon-192.png',
+        './icons/apple-touch-icon.png',
+      ])
     )
   );
 });
@@ -27,8 +34,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Nunca cacheia APIs externas (cotações ao vivo / OCR CDN)
-  if (url.origin !== self.location.origin) return;
+  // Nunca cacheia APIs externas (cotações ao vivo / OCR CDN) nem rotas de verificação
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   // Navegação: network-first com fallback para index.html
   if (request.mode === 'navigate') {

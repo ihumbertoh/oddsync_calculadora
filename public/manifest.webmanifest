@@ -1,6 +1,6 @@
 {
-  "name": "OddSync — Calculadora de Surebet",
-  "short_name": "OddSync",
+  "name": "100Calculator — Calculadora de Surebet",
+  "short_name": "100Calculator",
   "description": "Calculadora de arbitragem esportiva, importador de sinais, conversor de moedas e calendário de lucro diário.",
   "start_url": "./",
   "scope": "./",

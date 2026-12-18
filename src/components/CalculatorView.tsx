@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   ClipboardPaste,
   Copy,
+  ExternalLink,
   Gift,
+  Globe,
   Home,
   ImagePlus,
   Layers,
@@ -50,10 +52,15 @@ import {
   getCurrencySymbol,
   loadCachedFxRatesToBRL,
 } from '../utils/fxRates';
+import {
+  buildExternalSearchLinks,
+  type OnlineEventVerification,
+  verifyEventOnline,
+} from '../utils/eventLookup';
 import { recognizeSignalFromImage } from '../utils/imageSignalOcr';
 import { parseDiscordSignal } from '../utils/signalParser';
 import { evaluateLegs, recalculateLegs } from '../utils/surebetMath';
-import { verifySurebetCoverage } from '../utils/surebetVerifier';
+import { parseEventTeams, verifySurebetCoverage } from '../utils/surebetVerifier';
 import { BasicCalculator } from './BasicCalculator';
 import { DecimalInput } from './DecimalInput';
 
@@ -160,12 +167,45 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [fxRates, setFxRates] = useState<FxRatesToBRL>(() => loadCachedFxRatesToBRL());
+  const [onlineEvent, setOnlineEvent] = useState<OnlineEventVerification | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void fetchFxRatesToBRL().then(setFxRates);
   }, []);
+
+  useEffect(() => {
+    if (!parseEventTeams(event)) {
+      setOnlineEvent(null);
+      return;
+    }
+
+    let active = true;
+    setOnlineEvent((prev) =>
+      prev?.status === 'confirmed' ? prev : { status: 'loading' }
+    );
+
+    const timer = setTimeout(() => {
+      void verifyEventOnline(event, eventDate).then((res) => {
+        if (active) setOnlineEvent(res);
+      });
+    }, 650);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [event, eventDate]);
+
+  const handleRefreshOnlineEvent = () => {
+    if (!parseEventTeams(event)) {
+      triggerToast('Informe o evento como "Time A vs. Time B" para verificar.');
+      return;
+    }
+    setOnlineEvent({ status: 'loading' });
+    void verifyEventOnline(event, eventDate, true).then(setOnlineEvent);
+  };
 
   useEffect(() => {
     if (initialRecord || initialDate) return;
@@ -183,8 +223,17 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   );
 
   const verification = useMemo(
-    () => verifySurebetCoverage(evaluation, fxRates),
-    [evaluation, fxRates]
+    () => verifySurebetCoverage(evaluation, fxRates, event, onlineEvent),
+    [evaluation, fxRates, event, onlineEvent]
+  );
+
+  const externalLinks = useMemo(
+    () =>
+      buildExternalSearchLinks(
+        event,
+        onlineEvent?.status === 'confirmed' ? onlineEvent.matchedEvent?.eventUrl : undefined
+      ),
+    [event, onlineEvent]
   );
 
   const triggerToast = (msg: string) => {
@@ -427,7 +476,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   };
 
   const handleCopySummary = async () => {
-    const title = event.trim() || 'Surebet OddSync';
+    const title = event.trim() || 'Surebet 100Calculator';
     const lines = evaluation.legs.map(
       (evLeg, i) =>
         `- ${evLeg.leg.bookmaker || `Perna ${i + 1}`}: R$ ${formatDecimalBR(evLeg.leg.stake, 2)} @ ${formatDecimalBR(evLeg.leg.odd, 2)} (${evLeg.leg.type}) -> ${formatBRL(evLeg.profitIfWin, true)}`
@@ -1598,6 +1647,78 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 </li>
               ))}
             </ul>
+          )}
+
+          {/* Conferência online de confronto + atalhos SofaScore / Flashscore */}
+          {parseEventTeams(event) && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-400">
+                <Globe className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                {onlineEvent?.status === 'loading' ? (
+                  <span className="inline-flex items-center gap-1 text-sky-300">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Verificando jogo online...
+                  </span>
+                ) : onlineEvent?.status === 'confirmed' && onlineEvent.matchedEvent ? (
+                  <span className="text-emerald-300">
+                    <strong>{onlineEvent.source}:</strong>{' '}
+                    {onlineEvent.matchedEvent.homeTeam} vs. {onlineEvent.matchedEvent.awayTeam}
+                    {onlineEvent.matchedEvent.sport ? ` · ${onlineEvent.matchedEvent.sport}` : ''}
+                    {onlineEvent.matchedEvent.league ? ` (${onlineEvent.matchedEvent.league})` : ''}
+                    {onlineEvent.matchedEvent.isTwoWay === true
+                      ? ' · 2 vias'
+                      : onlineEvent.matchedEvent.isTwoWay === false
+                        ? ' · 3 vias'
+                        : ''}
+                    {onlineEvent.matchedEvent.timeLabel
+                      ? ` · ${onlineEvent.matchedEvent.timeLabel}`
+                      : ''}
+                  </span>
+                ) : onlineEvent?.status === 'opponent_mismatch' ? (
+                  <span className="text-rose-300">
+                    {onlineEvent.mismatchDetail}
+                  </span>
+                ) : (
+                  <span className="text-slate-400">
+                    Jogo não confirmado na busca automática — confira ao lado:
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleRefreshOnlineEvent}
+                  title="Reconsultar jogo online (ESPN / SofaScore / TheSportsDB)"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#222834] bg-[#0B0E11] px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:border-sky-500/40 hover:text-sky-300 transition-colors"
+                >
+                  <RefreshCw className={`h-2.5 w-2.5 ${onlineEvent?.status === 'loading' ? 'animate-spin' : ''}`} />
+                  Verificar
+                </button>
+                <a
+                  href={
+                    onlineEvent?.status === 'confirmed' && onlineEvent.matchedEvent?.eventUrl?.includes('sofascore.com')
+                      ? externalLinks.sofascoreUrl
+                      : externalLinks.sofaSearchUrl
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#222834] bg-[#0B0E11] px-2 py-0.5 text-[10px] font-medium text-sky-300 hover:border-sky-500/40 hover:bg-sky-500/10 transition-colors"
+                >
+                  SofaScore
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+                <a
+                  href={externalLinks.flashSearchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#222834] bg-[#0B0E11] px-2 py-0.5 text-[10px] font-medium text-amber-300 hover:border-amber-500/40 hover:bg-amber-500/10 transition-colors"
+                >
+                  Flashscore
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
+            </div>
           )}
         </div>
         </div>
