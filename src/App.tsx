@@ -15,6 +15,7 @@ import {
   saveAppData,
 } from './utils/storage';
 import { generateDemoData } from './utils/demoData';
+import { getTodayISO } from './utils/format';
 import { BasicCalculator } from './components/BasicCalculator';
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { CalculatorView } from './components/CalculatorView';
@@ -33,6 +34,7 @@ export function App() {
   // Estado opcional ao abrir calculadora para editar um registro ou preencher uma data específica
   const [editingRecord, setEditingRecord] = useState<SurebetRecord | null>(null);
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
+  const [apostasDate, setApostasDate] = useState<string>(() => getTodayISO());
 
   useEffect(() => {
     saveAppData(data);
@@ -84,6 +86,7 @@ export function App() {
     });
     if (editingRecord) {
       setEditingRecord(null);
+      setApostasDate(record.eventDate);
       setActiveTab('lancamentos');
     }
     setPrefillDate(null);
@@ -317,6 +320,10 @@ export function App() {
             onEditInCalculator={handleEditInCalculator}
             onDeleteRecord={handleDeleteRecord}
             onNewBetOnDate={handleNewBetOnDate}
+            onOpenDayInApostas={(dateISO) => {
+              setApostasDate(dateISO);
+              setActiveTab('lancamentos');
+            }}
           />
         )}
 
@@ -345,6 +352,8 @@ export function App() {
         {activeTab === 'lancamentos' && (
           <HistoryView
             records={data.records}
+            selectedDate={apostasDate}
+            onChangeSelectedDate={setApostasDate}
             onSettleLeg={handleSettleLeg}
             onSettleDuplo={handleSettleDuplo}
             onSettleManual={handleSettleManual}

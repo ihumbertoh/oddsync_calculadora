@@ -132,7 +132,8 @@ export function parseDiscordSignal(rawText: string): ParsedDiscordSignal | null 
     const book = bookmakerNames[i] ?? '';
     legs.push({
       id: makeLegId(i),
-      bookmaker: book,
+      house: book,
+      bookmaker: '',
       stake,
       odd,
       type,

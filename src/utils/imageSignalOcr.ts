@@ -327,7 +327,8 @@ export function parseOcrCalculatorText(rawText: string): OcrParseResult {
       legs.length = 0;
       legs.push({
         id: makeLegId(0),
-        bookmaker: leg1Book,
+        house: leg1Book,
+        bookmaker: '',
         stake: leg1Stake,
         odd: uniqueCardOdds[0],
         type: 'back',
@@ -353,7 +354,8 @@ export function parseOcrCalculatorText(rawText: string): OcrParseResult {
 
       legs.push({
         id: makeLegId(1),
-        bookmaker: leg2Book,
+        house: leg2Book,
+        bookmaker: '',
         stake: leg2Stake,
         odd: uniqueCardOdds[1],
         type: 'back',
@@ -373,12 +375,12 @@ export function parseOcrCalculatorText(rawText: string): OcrParseResult {
       nonSx.length >= 2 &&
       detectedBookmakers.includes('SX.bet')
     ) {
-      legs[0].bookmaker = legs[0].bookmaker || nonSx.join(' + ');
-      legs[1].bookmaker = legs[1].bookmaker || 'SX.bet';
+      legs[0].house = legs[0].house || nonSx.join(' + ');
+      legs[1].house = legs[1].house || 'SX.bet';
     } else {
       legs.forEach((l, i) => {
-        if (!l.bookmaker && detectedBookmakers[i]) {
-          l.bookmaker = detectedBookmakers[i];
+        if (!l.house && detectedBookmakers[i]) {
+          l.house = detectedBookmakers[i];
         }
       });
     }

@@ -133,7 +133,11 @@ export function evaluateLegs(
 
   const isPopulated = (l: SurebetLeg) => l.odd > 1 && (l.stake > 0 || l.isFreebet);
   const isTouched = (l: SurebetLeg) =>
-    l.stake > 0 || l.odd > 1 || l.bookmaker.trim() !== '' || l.isFreebet;
+    l.stake > 0 ||
+    l.odd > 1 ||
+    l.bookmaker.trim() !== '' ||
+    (l.house?.trim() ?? '') !== '' ||
+    l.isFreebet;
 
   const activeEvaluated = evaluated.filter((e) => isPopulated(e.leg));
   const touchedLegs = legs.filter(isTouched);

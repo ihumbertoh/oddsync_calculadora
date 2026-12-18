@@ -27,6 +27,8 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
 
   const isOpen = record.status === 'open';
   const isSettledDuplo = !isOpen && record.winningLegId === 'duplo';
+  const isSingleBet = record.legs.length === 1;
+  const isSettledLost = !isOpen && record.winningLegId === 'lost';
 
   const toggleLeg = (legId: string) => {
     setSelectedIds((prev) =>
@@ -80,6 +82,11 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
                   >
                     {checked && <Check className="h-3 w-3" />}
                   </span>
+                  {evLeg.leg.house?.trim() && (
+                    <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      {evLeg.leg.house.trim()}
+                    </span>
+                  )}
                   <span className="truncate">
                     {evLeg.leg.bookmaker || `Perna ${i + 1}`}
                   </span>
@@ -125,9 +132,6 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
       </div>
     );
   }
-
-  const isSingleBet = record.legs.length === 1;
-  const isSettledLost = !isOpen && record.winningLegId === 'lost';
 
   return (
     <div className="mt-3">
@@ -197,6 +201,11 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
                 >
                   {isWinner && <Check className="h-2.5 w-2.5" />}
                 </span>
+                {evLeg.leg.house?.trim() && (
+                  <span className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                    {evLeg.leg.house.trim()}
+                  </span>
+                )}
                 <span
                   className={`truncate font-medium ${
                     isWinner ? 'text-emerald-200' : 'text-slate-300'

@@ -70,6 +70,7 @@ interface CalculatorViewProps {
 function createLeg(index: number, isLocked = false): SurebetLeg {
   return {
     id: `leg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${index}`,
+    house: '',
     bookmaker: '',
     stake: 0,
     odd: 0,
@@ -258,6 +259,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const handleAddLeg = () => {
     const newLeg: SurebetLeg = {
       id: `leg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      house: '',
       bookmaker: '',
       stake: 0,
       odd: 0,
@@ -281,7 +283,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       }
       const firstSub: SubBookmakerEntry = {
         id: `sub-${Date.now()}-1`,
-        bookmaker: l.bookmaker || '',
+        bookmaker: l.house || '',
         stake: l.stake > 0 ? l.stake : 0,
       };
       const secondSub: SubBookmakerEntry = {
@@ -317,7 +319,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             ...l,
             subEntries: nextSubs,
             stake: totalStake,
-            bookmaker: combinedBookmakers || l.bookmaker,
+            house: combinedBookmakers || l.house,
           }
         : l
     );
@@ -361,7 +363,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           ? {
               ...l,
               subEntries: undefined,
-              bookmaker: only?.bookmaker ?? l.bookmaker,
+              house: only?.bookmaker ?? l.house,
               stake: only?.stake ?? l.stake,
             }
           : l
@@ -382,7 +384,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             ...l,
             subEntries: remaining,
             stake: totalStake,
-            bookmaker: combinedBookmakers || l.bookmaker,
+            house: combinedBookmakers || l.house,
           }
         : l
     );
@@ -561,7 +563,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       mode,
       legs: validLegs.map((l) => ({
         ...l,
-        bookmaker: l.bookmaker.trim() || 'Casa / Mercado',
+        house: l.house?.trim() || undefined,
+        bookmaker: l.bookmaker.trim() || l.house?.trim() || 'Mercado',
       })),
       totalInvested: Math.round(evaluation.totalInvested * 100) / 100,
       estimatedProfit: Math.round(estProfit * 100) / 100,
@@ -878,9 +881,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           </div>
         </div>
 
-        {/* Cabeçalho das colunas (Desktop - encaixe estilo BetTracker) */}
-        <div className="mt-5 hidden gap-2.5 px-1 text-xs font-medium text-slate-400 lg:grid lg:grid-cols-[minmax(190px,2.2fr)_146px_86px_72px_124px_80px_minmax(125px,1fr)]">
-          <div>Casa de Aposta</div>
+        {/* Sugestões rápidas de Casas de Aposta */}
+        <datalist id="oddsync-houses">
+          <option value="Bet365" />
+          <option value="Betano" />
+          <option value="Superbet" />
+          <option value="SX.bet" />
+          <option value="Chutesorte" />
+          <option value="99PLAY" />
+          <option value="Superscore" />
+          <option value="VelvetSpin" />
+          <option value="Betarobet" />
+          <option value="Jogada7" />
+          <option value="AmazoniaSports" />
+          <option value="Betfair" />
+          <option value="Pinnacle" />
+          <option value="KTO" />
+        </datalist>
+
+        {/* Cabeçalho das colunas (Desktop - encaixe estilo BetTracker + Casa separada) */}
+        <div className="mt-5 hidden gap-2 px-1 text-xs font-medium text-slate-400 lg:grid lg:grid-cols-[135px_minmax(160px,1.8fr)_140px_82px_68px_118px_74px_minmax(115px,1fr)]">
+          <div>Casa</div>
+          <div>Mercado</div>
           <div className="text-center">Valor / Moeda</div>
           <div className="text-center">ODD</div>
           <div />
@@ -900,11 +922,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
             return (
               <div key={leg.id}>
-                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[minmax(190px,2.2fr)_146px_86px_72px_124px_80px_minmax(125px,1fr)] lg:items-start">
+                <div className="grid grid-cols-1 gap-2 lg:grid-cols-[135px_minmax(160px,1.8fr)_140px_82px_68px_118px_74px_minmax(115px,1fr)] lg:items-start">
                   {/* Casa de Aposta */}
                   <div>
                     <label className="mb-1 block text-[11px] text-slate-500 lg:hidden">
                       Casa de Aposta #{idx + 1}
+                    </label>
+                    <input
+                      type="text"
+                      list="oddsync-houses"
+                      value={leg.house ?? ''}
+                      onChange={(e) =>
+                        handleLegParamChange(leg.id, { house: e.target.value }, false)
+                      }
+                      placeholder={idx === 0 ? 'Ex: 99PLAY' : 'Ex: SX.bet'}
+                      className="w-full rounded-full border border-[#2A303B] bg-[#0B0E11] px-3 py-2 text-sm text-amber-200 placeholder:text-slate-600 focus:border-amber-500/60 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Mercado / Seleção */}
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-500 lg:hidden">
+                      Mercado #{idx + 1}
                     </label>
                     <div className="relative flex items-center">
                       <input
@@ -915,8 +954,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                         }
                         placeholder={
                           idx === 0
-                            ? 'Ex: VelvetSpin — Real Madrid'
-                            : 'Ex: SX.bet — Real Ávila +3,5'
+                            ? 'Ex: Mais de 2,5 gols'
+                            : 'Ex: Menos de 2,5 gols'
                         }
                         className="w-full rounded-full border border-[#2A303B] bg-[#0B0E11] py-2 pl-3.5 pr-8 text-sm text-slate-100 placeholder:text-slate-600 focus:border-amber-500/60 focus:outline-none"
                       />
@@ -1357,7 +1396,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                     onClick={() => handleSaveSettled(evLeg.leg.id)}
                     className="inline-flex items-center gap-2 rounded-lg border border-[#222834] bg-[#0B0E11] px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300"
                   >
-                    <span>{evLeg.leg.bookmaker || `Perna ${i + 1}`}</span>
+                    <span>
+                      {evLeg.leg.house ? `${evLeg.leg.house} — ` : ''}
+                      {evLeg.leg.bookmaker || `Perna ${i + 1}`}
+                    </span>
                     <span
                       className={`font-semibold tabular-nums ${
                         evLeg.profitIfWin >= 0 ? 'text-emerald-400' : 'text-rose-400'
@@ -1409,10 +1451,15 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 .map((evLeg, i) => (
                 <tr key={evLeg.leg.id} className="text-slate-200">
                   <td className="py-2 pr-3">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#2A3140] bg-[#0B0E11] text-slate-400">
                         <Home className="h-3 w-3" />
                       </span>
+                      {evLeg.leg.house?.trim() && (
+                        <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                          {evLeg.leg.house.trim()}
+                        </span>
+                      )}
                       <span className="font-medium text-slate-200">
                         {evLeg.leg.subEntries && evLeg.leg.subEntries.length > 0
                           ? evLeg.leg.subEntries
@@ -1421,7 +1468,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                                   `${s.bookmaker || `Casa ${idxSub + 1}`} (${formatDecimalBR(s.stake, 2)})`
                               )
                               .join(' + ')
-                          : evLeg.leg.bookmaker || `Casa ${i + 1}`}
+                          : evLeg.leg.bookmaker || `Mercado ${i + 1}`}
                       </span>
                       {evLeg.leg.isFreebet && (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">

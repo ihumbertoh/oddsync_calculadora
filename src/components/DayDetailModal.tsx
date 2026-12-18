@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  ListChecks,
   Pencil,
   Plus,
   SlidersHorizontal,
@@ -25,6 +26,7 @@ interface DayDetailModalProps {
   onEditInCalculator: (record: SurebetRecord) => void;
   onDeleteRecord: (recordId: string) => void;
   onNewBetOnDate: (dateISO: string) => void;
+  onOpenInApostas?: (dateISO: string) => void;
 }
 
 export const DayDetailModal: React.FC<DayDetailModalProps> = ({
@@ -37,6 +39,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   onEditInCalculator,
   onDeleteRecord,
   onNewBetOnDate,
+  onOpenInApostas,
 }) => {
   const [manualTarget, setManualTarget] = useState<SurebetRecord | null>(null);
 
@@ -79,6 +82,19 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {onOpenInApostas && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenInApostas(dateISO);
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#222834] bg-[#0B0E11] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 hover:text-amber-300"
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                Ver em Apostas
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNewBetOnDate(dateISO)}

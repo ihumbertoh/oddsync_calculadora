@@ -32,6 +32,7 @@ interface CalendarDashboardProps {
   onEditInCalculator: (record: SurebetRecord) => void;
   onDeleteRecord: (recordId: string) => void;
   onNewBetOnDate: (dateISO: string) => void;
+  onOpenDayInApostas?: (dateISO: string) => void;
 }
 
 interface DaySummary {
@@ -62,6 +63,7 @@ export const CalendarDashboard: React.FC<CalendarDashboardProps> = ({
   onEditInCalculator,
   onDeleteRecord,
   onNewBetOnDate,
+  onOpenDayInApostas,
 }) => {
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -591,6 +593,14 @@ export const CalendarDashboard: React.FC<CalendarDashboardProps> = ({
             setSelectedDateISO(null);
             onNewBetOnDate(date);
           }}
+          onOpenInApostas={
+            onOpenDayInApostas
+              ? (date) => {
+                  setSelectedDateISO(null);
+                  onOpenDayInApostas(date);
+                }
+              : undefined
+          }
         />
       )}
     </div>

@@ -12,7 +12,8 @@ export interface SubBookmakerEntry {
 
 export interface SurebetLeg {
   id: string;
-  bookmaker: string; // Casa de Aposta / Mercado
+  house?: string; // Casa de Aposta (ex: Bet365, SX.bet, 99PLAY, Chutesorte)
+  bookmaker: string; // Mercado / Seleção (ex: Mais de 2,5)
   stake: number; // na moeda da perna (BRL, USD ou EUR)
   odd: number;
   type: BetType;
