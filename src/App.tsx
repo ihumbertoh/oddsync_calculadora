@@ -320,7 +320,7 @@ export function App() {
           />
         )}
 
-        {activeTab === 'calculadora' && (
+        <div className={activeTab === 'calculadora' ? 'block' : 'hidden'}>
           <CalculatorView
             key={`${editingRecord?.id ?? 'new'}-${prefillDate ?? 'today'}`}
             defaultRounding={data.settings.defaultRounding}
@@ -340,7 +340,7 @@ export function App() {
               setActiveTab('basica');
             }}
           />
-        )}
+        </div>
 
         {activeTab === 'lancamentos' && (
           <HistoryView
@@ -353,7 +353,7 @@ export function App() {
           />
         )}
 
-        {activeTab === 'basica' && (
+        <div className={activeTab === 'basica' ? 'block' : 'hidden'}>
           <div className="space-y-4">
             <div className="flex justify-center">
               <div className="inline-flex rounded-full border border-[#222834] bg-[#12151A] p-1">
@@ -390,7 +390,7 @@ export function App() {
               <CurrencyConverter variant="full" />
             )}
           </div>
-        )}
+        </div>
       </main>
 
       {showSettings && (

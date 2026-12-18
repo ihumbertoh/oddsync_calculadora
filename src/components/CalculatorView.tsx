@@ -83,6 +83,35 @@ function createLeg(index: number, isLocked = false): SurebetLeg {
   };
 }
 
+const CALC_DRAFT_KEY = 'oddsync_calc_draft_v1';
+
+interface CalcDraft {
+  event: string;
+  eventDate: string;
+  rounding: RoundingStep;
+  legs: SurebetLeg[];
+}
+
+function loadCalcDraft(): CalcDraft | null {
+  try {
+    const raw = localStorage.getItem(CALC_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CalcDraft>;
+    if (!Array.isArray(parsed.legs) || parsed.legs.length < 1) return null;
+    return {
+      event: typeof parsed.event === 'string' ? parsed.event : '',
+      eventDate: typeof parsed.eventDate === 'string' ? parsed.eventDate : getTodayISO(),
+      rounding:
+        parsed.rounding === 1 || parsed.rounding === 5 || parsed.rounding === 10
+          ? parsed.rounding
+          : 0,
+      legs: parsed.legs,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
   defaultRounding,
   initialRecord,
@@ -93,16 +122,28 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onOpenConverter,
 }) => {
   const mode = 'arbitragem' as const;
-  const [event, setEvent] = useState(initialRecord?.event ?? '');
-  const [eventDate, setEventDate] = useState(
-    initialRecord?.eventDate ?? initialDate ?? getTodayISO()
+  const savedDraft = useMemo(
+    () => (!initialRecord && !initialDate ? loadCalcDraft() : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
-  const [rounding, setRounding] = useState<RoundingStep>(defaultRounding);
+  const [event, setEvent] = useState(
+    initialRecord?.event ?? savedDraft?.event ?? ''
+  );
+  const [eventDate, setEventDate] = useState(
+    initialRecord?.eventDate ?? initialDate ?? savedDraft?.eventDate ?? getTodayISO()
+  );
+  const [rounding, setRounding] = useState<RoundingStep>(
+    savedDraft?.rounding ?? defaultRounding
+  );
   const [showRoundingMenu, setShowRoundingMenu] = useState(false);
 
   const [legs, setLegs] = useState<SurebetLeg[]>(() => {
     if (initialRecord && initialRecord.legs.length >= 1) {
       return initialRecord.legs.map((l) => ({ ...l }));
+    }
+    if (savedDraft && savedDraft.legs.length >= 1) {
+      return savedDraft.legs;
     }
     const first = createLeg(0, true);
     const second = createLeg(1, false);
@@ -124,6 +165,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   useEffect(() => {
     void fetchFxRatesToBRL().then(setFxRates);
   }, []);
+
+  useEffect(() => {
+    if (initialRecord || initialDate) return;
+    try {
+      const draft: CalcDraft = { event, eventDate, rounding, legs };
+      localStorage.setItem(CALC_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore storage errors
+    }
+  }, [event, eventDate, rounding, legs, initialRecord, initialDate]);
 
   const evaluation = useMemo(
     () => evaluateLegs(legs, mode, undefined, fxRates),
@@ -364,6 +415,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     setLegs([first, second]);
     setShowSettleChoice(false);
     clearPreviewImage();
+    if (!initialRecord && !initialDate) {
+      try {
+        localStorage.removeItem(CALC_DRAFT_KEY);
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const handleCopySummary = async () => {

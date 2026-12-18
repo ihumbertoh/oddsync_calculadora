@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Calculator,
@@ -146,13 +146,20 @@ function formatCalcResult(val: number): string {
 }
 
 const HISTORY_KEY = 'oddsync_basic_calc_history_v1';
+const EXPR_KEY = 'oddsync_basic_calc_expr_v1';
 
 export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
   variant = 'compact',
   onOpenFull,
   onOpenConverter,
 }) => {
-  const [expr, setExpr] = useState('');
+  const [expr, setExpr] = useState(() => {
+    try {
+      return localStorage.getItem(EXPR_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [history, setHistory] = useState<HistoryEntry[]>(() => {
     try {
       const raw = localStorage.getItem(HISTORY_KEY);
@@ -165,19 +172,58 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const syncFromStorage = () => {
+      try {
+        const storedExpr = localStorage.getItem(EXPR_KEY) ?? '';
+        setExpr((cur) => (cur === storedExpr ? cur : storedExpr));
+        const rawHist = localStorage.getItem(HISTORY_KEY);
+        if (rawHist) {
+          const parsed = JSON.parse(rawHist) as HistoryEntry[];
+          if (Array.isArray(parsed)) setHistory(parsed.slice(0, 12));
+        } else {
+          setHistory([]);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('oddsync-basic-calc-sync', syncFromStorage);
+    return () => window.removeEventListener('oddsync-basic-calc-sync', syncFromStorage);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const currentStored = localStorage.getItem(EXPR_KEY) ?? '';
+      if (currentStored !== expr) {
+        localStorage.setItem(EXPR_KEY, expr);
+        window.dispatchEvent(new Event('oddsync-basic-calc-sync'));
+      }
+    } catch {
+      // ignore
+    }
+  }, [expr]);
+
+  const updateExpr = (updater: string | ((prev: string) => string)) => {
+    setExpr(updater);
+  };
+
   const liveEval = useMemo(() => evaluateBasicExpression(expr), [expr]);
 
   const saveHistory = (next: HistoryEntry[]) => {
     setHistory(next);
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      queueMicrotask(() => {
+        window.dispatchEvent(new Event('oddsync-basic-calc-sync'));
+      });
     } catch {
       // ignore storage errors
     }
   };
 
   const appendToken = (token: string) => {
-    setExpr((prev) => {
+    updateExpr((prev) => {
       const operators = ['+', '-', '×', '÷'];
       const last = prev.slice(-1);
       if (operators.includes(token) && operators.includes(last)) {
@@ -187,9 +233,9 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
     });
   };
 
-  const handleClear = () => setExpr('');
+  const handleClear = () => updateExpr('');
 
-  const handleBackspace = () => setExpr((prev) => prev.slice(0, -1));
+  const handleBackspace = () => updateExpr((prev) => prev.slice(0, -1));
 
   const handleEquals = () => {
     if (!expr.trim() || !liveEval.ok) return;
@@ -200,7 +246,7 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
     };
     const nextHistory = [entry, ...history].slice(0, 12);
     saveHistory(nextHistory);
-    setExpr(formatCalcResult(liveEval.value).replace(/\./g, ''));
+    updateExpr(formatCalcResult(liveEval.value).replace(/\./g, ''));
   };
 
   const handleCopyValue = async (id: string, val: number) => {
@@ -226,50 +272,59 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
 
   const isCompact = variant === 'compact';
 
-  const keys: Array<{
+  const utilityKeys: Array<{
+    label: string;
+    value?: string;
+    action?: () => void;
+    isBackspace?: boolean;
+    isClear?: boolean;
+  }> = [
+    { label: 'C', action: handleClear, isClear: true },
+    { label: '(', value: '(' },
+    { label: ')', value: ')' },
+    { label: '%', value: '%' },
+    { label: '⌫', action: handleBackspace, isBackspace: true },
+  ];
+
+  const mainKeys: Array<{
     label: string;
     value: string;
-    kind: 'num' | 'op' | 'eq' | 'fn';
+    kind: 'num' | 'op' | 'eq';
     action?: () => void;
   }> = [
-    { label: 'C', value: 'C', kind: 'fn', action: handleClear },
-    { label: '(', value: '(', kind: 'fn' },
-    { label: ')', value: ')', kind: 'fn' },
-    { label: '÷', value: '÷', kind: 'op' },
-
     { label: '7', value: '7', kind: 'num' },
     { label: '8', value: '8', kind: 'num' },
     { label: '9', value: '9', kind: 'num' },
-    { label: '×', value: '×', kind: 'op' },
+    { label: '÷', value: '÷', kind: 'op' },
 
     { label: '4', value: '4', kind: 'num' },
     { label: '5', value: '5', kind: 'num' },
     { label: '6', value: '6', kind: 'num' },
-    { label: '-', value: '-', kind: 'op' },
+    { label: '×', value: '×', kind: 'op' },
 
     { label: '1', value: '1', kind: 'num' },
     { label: '2', value: '2', kind: 'num' },
     { label: '3', value: '3', kind: 'num' },
-    { label: '+', value: '+', kind: 'op' },
+    { label: '-', value: '-', kind: 'op' },
 
     { label: '0', value: '0', kind: 'num' },
     { label: ',', value: ',', kind: 'num' },
-    { label: '%', value: '%', kind: 'fn' },
     { label: '=', value: '=', kind: 'eq', action: handleEquals },
+    { label: '+', value: '+', kind: 'op' },
   ];
 
   return (
     <div
       className={`rounded-2xl border border-[#222834] bg-[#151921] shadow-xl flex flex-col justify-between ${
-        isCompact ? 'p-4 sm:p-5' : 'mx-auto max-w-md p-5 sm:p-6'
+        isCompact ? 'p-4 sm:p-5' : 'mx-auto w-full max-w-xl p-5 sm:p-7'
       }`}
     >
       <div>
         {/* Cabeçalho */}
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-amber-400" />
-            <h3 className="text-sm font-semibold text-slate-200">
+            <h3 className={`font-semibold text-slate-200 ${isCompact ? 'text-sm' : 'text-base'}`}>
               Calculadora Básica
             </h3>
           </div>
@@ -297,38 +352,42 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
           </div>
         </div>
 
-        {/* Visor estilo Calculadora Online */}
-        <div className="rounded-xl border border-[#2A303B] bg-[#0B0E11] p-3">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={expr}
-              onChange={(e) => {
-                const cleaned = e.target.value
-                  .replace(/\*/g, '×')
-                  .replace(/\//g, '÷')
-                  .replace(/[^0-9.,+\-×÷()%]/g, '');
-                setExpr(cleaned);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder="Ex: 46×3,25"
-              aria-label="Expressão matemática"
-              className="w-full bg-transparent text-right text-lg font-medium tabular-nums text-slate-100 placeholder:text-slate-600 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleBackspace}
-              title="Apagar último caractere"
-              className="shrink-0 rounded-lg p-1 text-slate-500 hover:bg-[#151921] hover:text-slate-200"
-            >
-              <Delete className="h-4 w-4" />
-            </button>
-          </div>
+        {/* Visor amplo e limpo (sem ícone colado nos números) */}
+        <div
+          className={`rounded-xl border border-[#2A303B] bg-[#0B0E11] ${
+            isCompact ? 'p-3' : 'p-4 sm:p-5'
+          }`}
+        >
+          <input
+            type="text"
+            value={expr}
+            onChange={(e) => {
+              const cleaned = e.target.value
+                .replace(/\*/g, '×')
+                .replace(/\//g, '÷')
+                .replace(/[^0-9.,+\-×÷()%]/g, '');
+              updateExpr(cleaned);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Ex: 46×3,25"
+            aria-label="Expressão matemática"
+            className={`w-full bg-transparent text-right font-medium tabular-nums text-slate-100 placeholder:text-slate-600 focus:outline-none ${
+              isCompact ? 'text-lg' : 'text-2xl sm:text-3xl'
+            }`}
+          />
 
-          <div className="mt-1.5 flex items-center justify-between border-t border-[#1C212B] pt-1.5">
-            <span className="text-[11px] text-slate-500">Resultado</span>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold tabular-nums text-emerald-400">
+          <div
+            className={`flex items-center justify-between border-t border-[#1C212B] ${
+              isCompact ? 'mt-2 pt-2' : 'mt-3 pt-3'
+            }`}
+          >
+            <span className="text-xs text-slate-500">Resultado</span>
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`font-bold tabular-nums text-emerald-400 ${
+                  isCompact ? 'text-base' : 'text-xl sm:text-2xl'
+                }`}
+              >
                 {liveEval.ok ? formatCalcResult(liveEval.value) : '—'}
               </span>
               {liveEval.ok && (
@@ -336,12 +395,12 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
                   type="button"
                   onClick={() => void handleCopyValue('live', liveEval.value)}
                   title="Copiar resultado para colar na aposta"
-                  className="inline-flex items-center gap-1 rounded-md border border-[#222834] bg-[#151921] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 hover:border-amber-500/40 hover:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#222834] bg-[#151921] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/40 hover:text-amber-300 transition-colors"
                 >
                   {copiedId === 'live' ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
                   ) : (
-                    <Copy className="h-3 w-3" />
+                    <Copy className="h-3.5 w-3.5" />
                   )}
                   <span>{copiedId === 'live' ? 'Copiado' : 'Copiar'}</span>
                 </button>
@@ -350,21 +409,50 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
           </div>
         </div>
 
-        {/* Teclado numérico */}
-        <div className="mt-3 grid grid-cols-4 gap-1.5">
-          {keys.map((k) => (
+        {/* Barra de utilitários: C, (, ), %, Apagar */}
+        <div className={`mt-3 grid grid-cols-5 ${isCompact ? 'gap-1.5' : 'gap-2.5'}`}>
+          {utilityKeys.map((u) => (
+            <button
+              key={u.label}
+              type="button"
+              onClick={() => (u.action ? u.action() : u.value && appendToken(u.value))}
+              title={
+                u.isClear
+                  ? 'Limpar tudo (Esc)'
+                  : u.isBackspace
+                    ? 'Apagar último número'
+                    : u.label
+              }
+              className={`flex items-center justify-center rounded-xl border font-semibold transition-colors ${
+                isCompact ? 'py-2 text-xs' : 'py-2.5 text-sm'
+              } ${
+                u.isClear
+                  ? 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                  : u.isBackspace
+                    ? 'border-[#2A303B] bg-[#0B0E11] text-slate-200 hover:border-amber-500/40 hover:text-amber-300'
+                    : 'border-[#222834] bg-[#0B0E11] text-slate-400 hover:text-slate-200 hover:bg-[#12161E]'
+              }`}
+            >
+              {u.isBackspace ? <Delete className="h-4 w-4" /> : u.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Teclado numérico principal */}
+        <div className={`grid grid-cols-4 ${isCompact ? 'mt-1.5 gap-1.5' : 'mt-2.5 gap-2.5'}`}>
+          {mainKeys.map((k) => (
             <button
               key={k.label}
               type="button"
               onClick={() => (k.action ? k.action() : appendToken(k.value))}
-              className={`rounded-xl py-2.5 text-sm font-semibold tabular-nums transition-colors ${
+              className={`rounded-xl font-semibold tabular-nums transition-colors ${
+                isCompact ? 'py-2.5 text-sm' : 'py-3.5 text-base'
+              } ${
                 k.kind === 'num'
                   ? 'border border-[#2A303B] bg-[#1B222E] text-slate-100 hover:bg-[#232C3B]'
                   : k.kind === 'op'
                     ? 'border border-amber-500/25 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
-                    : k.kind === 'eq'
-                      ? 'bg-amber-500 text-slate-950 hover:bg-amber-400 font-bold'
-                      : 'border border-[#222834] bg-[#0B0E11] text-slate-400 hover:text-slate-200 hover:bg-[#12161E]'
+                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400 font-bold'
               }`}
             >
               {k.label}
@@ -375,8 +463,8 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
 
       {/* Histórico recente (igual rodapé da Calculadora Online) */}
       {history.length > 0 && (
-        <div className="mt-3 border-t border-[#222834] pt-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
+        <div className="mt-4 border-t border-[#222834] pt-3">
+          <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-500">
               Últimos cálculos
             </span>
@@ -390,15 +478,19 @@ export const BasicCalculator: React.FC<BasicCalculatorProps> = ({
               <span>Limpar</span>
             </button>
           </div>
-          <div className="max-h-24 space-y-1 overflow-y-auto pr-1">
+          <div
+            className={`space-y-1.5 overflow-y-auto pr-1 ${
+              isCompact ? 'max-h-24' : 'max-h-48'
+            }`}
+          >
             {history.slice(0, isCompact ? 3 : 8).map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-[#0B0E11]/70 px-2.5 py-1 text-xs tabular-nums"
+                className="flex items-center justify-between gap-2 rounded-lg bg-[#0B0E11]/70 px-3 py-1.5 text-xs tabular-nums"
               >
                 <button
                   type="button"
-                  onClick={() => setExpr(item.expression)}
+                  onClick={() => updateExpr(item.expression)}
                   title="Clique para reutilizar este cálculo"
                   className="truncate text-left text-slate-400 hover:text-slate-200"
                 >
