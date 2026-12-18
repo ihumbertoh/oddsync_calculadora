@@ -38,6 +38,40 @@ export function App() {
     saveAppData(data);
   }, [data]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+
+      const key = e.key;
+      const code = e.code;
+
+      if (key === '1' || code === 'Digit1' || code === 'Numpad1') {
+        e.preventDefault();
+        setShowSettings(false);
+        setEditingRecord(null);
+        setActiveTab('calendario');
+      } else if (key === '2' || code === 'Digit2' || code === 'Numpad2') {
+        e.preventDefault();
+        setShowSettings(false);
+        setActiveTab('calculadora');
+      } else if (key === '3' || code === 'Digit3' || code === 'Numpad3') {
+        e.preventDefault();
+        setShowSettings(false);
+        setEditingRecord(null);
+        setActiveTab('lancamentos');
+      } else if (key === '4' || code === 'Digit4' || code === 'Numpad4') {
+        e.preventDefault();
+        setShowSettings(false);
+        setEditingRecord(null);
+        setUtilityMode('basica');
+        setActiveTab('basica');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
+
   const openCount = data.records.filter((r) => r.status === 'open').length;
 
   const handleSaveRecord = (record: SurebetRecord) => {
@@ -178,6 +212,7 @@ export function App() {
                 setEditingRecord(null);
                 setActiveTab('calendario');
               }}
+              title="Calendário (Ctrl+1)"
               className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'calendario'
                   ? 'bg-[#1D2330] text-slate-100 shadow-sm'
@@ -186,11 +221,15 @@ export function App() {
             >
               <CalendarDays className="h-4 w-4" />
               <span>Calendário</span>
+              <kbd className="hidden lg:inline rounded bg-[#0B0E11]/80 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 border border-[#222834]">
+                Ctrl+1
+              </kbd>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('calculadora')}
+              title="Calculadora (Ctrl+2)"
               className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'calculadora'
                   ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
@@ -199,6 +238,9 @@ export function App() {
             >
               <Calculator className="h-4 w-4" />
               <span>Calculadora</span>
+              <kbd className="hidden lg:inline rounded bg-[#0B0E11]/80 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 border border-[#222834]">
+                Ctrl+2
+              </kbd>
             </button>
 
             <button
@@ -207,6 +249,7 @@ export function App() {
                 setEditingRecord(null);
                 setActiveTab('lancamentos');
               }}
+              title="Apostas (Ctrl+3)"
               className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'lancamentos'
                   ? 'bg-[#1D2330] text-slate-100 shadow-sm'
@@ -220,6 +263,9 @@ export function App() {
                   {openCount}
                 </span>
               )}
+              <kbd className="hidden lg:inline rounded bg-[#0B0E11]/80 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 border border-[#222834]">
+                Ctrl+3
+              </kbd>
             </button>
 
             <button
@@ -229,6 +275,7 @@ export function App() {
                 setUtilityMode('basica');
                 setActiveTab('basica');
               }}
+              title="Calc. Básica (Ctrl+4)"
               className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'basica'
                   ? 'bg-[#1D2330] text-slate-100 shadow-sm'
@@ -237,6 +284,9 @@ export function App() {
             >
               <Equal className="h-4 w-4" />
               <span>Calc. Básica</span>
+              <kbd className="hidden lg:inline rounded bg-[#0B0E11]/80 px-1.5 py-0.5 text-[10px] font-normal text-slate-500 border border-[#222834]">
+                Ctrl+4
+              </kbd>
             </button>
           </nav>
 
