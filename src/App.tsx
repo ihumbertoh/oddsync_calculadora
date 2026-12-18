@@ -1,0 +1,317 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Calculator,
+  CalendarDays,
+  ListChecks,
+  Settings,
+  Zap,
+} from 'lucide-react';
+import { AppData, SurebetRecord } from './types/surebet';
+import {
+  createEmptyAppData,
+  loadAppData,
+  saveAppData,
+} from './utils/storage';
+import { generateDemoData } from './utils/demoData';
+import { CalendarDashboard } from './components/CalendarDashboard';
+import { CalculatorView } from './components/CalculatorView';
+import { CurrencyConverter } from './components/CurrencyConverter';
+import { HistoryView } from './components/HistoryView';
+import { SettingsModal } from './components/SettingsModal';
+
+type ActiveTab = 'calendario' | 'calculadora' | 'lancamentos' | 'conversor';
+
+export function App() {
+  const [data, setData] = useState<AppData>(() => loadAppData());
+  const [activeTab, setActiveTab] = useState<ActiveTab>('calendario');
+  const [showSettings, setShowSettings] = useState(false);
+
+  // Estado opcional ao abrir calculadora para editar um registro ou preencher uma data específica
+  const [editingRecord, setEditingRecord] = useState<SurebetRecord | null>(null);
+  const [prefillDate, setPrefillDate] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveAppData(data);
+  }, [data]);
+
+  const openCount = data.records.filter((r) => r.status === 'open').length;
+
+  const handleSaveRecord = (record: SurebetRecord) => {
+    setData((prev) => {
+      const exists = prev.records.some((r) => r.id === record.id);
+      const nextRecords = exists
+        ? prev.records.map((r) => (r.id === record.id ? record : r))
+        : [record, ...prev.records];
+      return { ...prev, records: nextRecords };
+    });
+    if (editingRecord) {
+      setEditingRecord(null);
+      setActiveTab('lancamentos');
+    }
+    setPrefillDate(null);
+  };
+
+  const handleSettleLeg = (
+    recordId: string,
+    winningLegId: string,
+    realizedProfit: number
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      records: prev.records.map((r) =>
+        r.id === recordId
+          ? {
+              ...r,
+              status: 'settled',
+              winningLegId,
+              winningLegIds: undefined,
+              realizedProfit,
+              settledAt: new Date().toISOString(),
+            }
+          : r
+      ),
+    }));
+  };
+
+  const handleSettleDuplo = (
+    recordId: string,
+    winningLegIds: string[],
+    realizedProfit: number
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      records: prev.records.map((r) =>
+        r.id === recordId
+          ? {
+              ...r,
+              status: 'settled',
+              winningLegId: 'duplo',
+              winningLegIds,
+              realizedProfit,
+              settledAt: new Date().toISOString(),
+            }
+          : r
+      ),
+    }));
+  };
+
+  const handleSettleManual = (
+    recordId: string,
+    realizedProfit: number,
+    isVoid: boolean
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      records: prev.records.map((r) =>
+        r.id === recordId
+          ? {
+              ...r,
+              status: 'settled',
+              winningLegId: isVoid ? 'void' : 'manual',
+              winningLegIds: undefined,
+              realizedProfit,
+              settledAt: new Date().toISOString(),
+            }
+          : r
+      ),
+    }));
+  };
+
+  const handleDeleteRecord = (recordId: string) => {
+    setData((prev) => ({
+      ...prev,
+      records: prev.records.filter((r) => r.id !== recordId),
+    }));
+  };
+
+  const handleUpdateGoal = (yearMonth: string, goal: number) => {
+    setData((prev) => ({
+      ...prev,
+      goals: {
+        ...prev.goals,
+        [yearMonth]: goal,
+      },
+    }));
+  };
+
+  const handleEditInCalculator = (record: SurebetRecord) => {
+    setEditingRecord(record);
+    setPrefillDate(null);
+    setActiveTab('calculadora');
+  };
+
+  const handleNewBetOnDate = (dateISO: string) => {
+    setEditingRecord(null);
+    setPrefillDate(dateISO);
+    setActiveTab('calculadora');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0B0E11] text-slate-100">
+      {/* Navbar */}
+      <header className="sticky top-0 z-30 border-b border-[#222834] bg-[#0B0E11]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-gradient-to-br from-amber-500/25 via-amber-500/10 to-emerald-500/20 shadow-[0_0_16px_rgba(245,158,11,0.25)]">
+              <Zap className="h-4.5 w-4.5 text-amber-300" />
+            </div>
+            <div className="leading-tight">
+              <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-emerald-400 bg-clip-text text-lg font-extrabold tracking-tight text-transparent drop-shadow-[0_0_12px_rgba(245,158,11,0.25)]">
+                OddSync
+              </span>
+              <span className="block text-[11px] font-medium tracking-wide text-slate-400">
+                Calculadora de Surebet
+              </span>
+            </div>
+          </div>
+
+          {/* Navigation Tabs */}
+          <nav className="flex items-center gap-1 rounded-full border border-[#222834] bg-[#12151A] p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRecord(null);
+                setActiveTab('calendario');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
+                activeTab === 'calendario'
+                  ? 'bg-[#1D2330] text-slate-100 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <CalendarDays className="h-4 w-4" />
+              <span>Calendário</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('calculadora')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
+                activeTab === 'calculadora'
+                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Calculator className="h-4 w-4" />
+              <span>Calculadora</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRecord(null);
+                setActiveTab('lancamentos');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
+                activeTab === 'lancamentos'
+                  ? 'bg-[#1D2330] text-slate-100 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <ListChecks className="h-4 w-4" />
+              <span>Apostas</span>
+              {openCount > 0 && (
+                <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 tabular-nums">
+                  {openCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingRecord(null);
+                setActiveTab('conversor');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
+                activeTab === 'conversor'
+                  ? 'bg-[#1D2330] text-slate-100 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+              <span>Conversor</span>
+            </button>
+          </nav>
+
+          {/* Configurações */}
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            title="Configurações e Backup"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#222834] bg-[#151921] px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white transition-colors"
+          >
+            <Settings className="h-4 w-4" />
+            <span className="hidden md:inline">Configurações</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Conteúdo Principal */}
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {activeTab === 'calendario' && (
+          <CalendarDashboard
+            records={data.records}
+            goals={data.goals}
+            defaultGoal={data.settings.defaultGoal}
+            onUpdateGoal={handleUpdateGoal}
+            onSettleLeg={handleSettleLeg}
+            onSettleDuplo={handleSettleDuplo}
+            onSettleManual={handleSettleManual}
+            onEditInCalculator={handleEditInCalculator}
+            onDeleteRecord={handleDeleteRecord}
+            onNewBetOnDate={handleNewBetOnDate}
+          />
+        )}
+
+        {activeTab === 'calculadora' && (
+          <CalculatorView
+            key={`${editingRecord?.id ?? 'new'}-${prefillDate ?? 'today'}`}
+            defaultRounding={data.settings.defaultRounding}
+            initialRecord={editingRecord}
+            initialDate={prefillDate}
+            onSaveRecord={handleSaveRecord}
+            onCancelEdit={() => {
+              setEditingRecord(null);
+              setActiveTab('lancamentos');
+            }}
+            onOpenConverter={() => setActiveTab('conversor')}
+          />
+        )}
+
+        {activeTab === 'lancamentos' && (
+          <HistoryView
+            records={data.records}
+            onSettleLeg={handleSettleLeg}
+            onSettleDuplo={handleSettleDuplo}
+            onSettleManual={handleSettleManual}
+            onEditInCalculator={handleEditInCalculator}
+            onDeleteRecord={handleDeleteRecord}
+          />
+        )}
+
+        {activeTab === 'conversor' && <CurrencyConverter variant="full" />}
+      </main>
+
+      {showSettings && (
+        <SettingsModal
+          data={data}
+          onClose={() => setShowSettings(false)}
+          onUpdateSettings={(patch) =>
+            setData((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, ...patch },
+            }))
+          }
+          onImportData={(nextData) => setData(nextData)}
+          onLoadDemo={() => setData(generateDemoData())}
+          onClearAll={() => setData(createEmptyAppData())}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;
