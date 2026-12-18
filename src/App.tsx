@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Calculator,
   CalendarDays,
+  Equal,
   ListChecks,
   Settings,
   Zap,
@@ -14,17 +15,19 @@ import {
   saveAppData,
 } from './utils/storage';
 import { generateDemoData } from './utils/demoData';
+import { BasicCalculator } from './components/BasicCalculator';
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { CalculatorView } from './components/CalculatorView';
 import { CurrencyConverter } from './components/CurrencyConverter';
 import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 
-type ActiveTab = 'calendario' | 'calculadora' | 'lancamentos' | 'conversor';
+type ActiveTab = 'calendario' | 'calculadora' | 'lancamentos' | 'basica';
 
 export function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activeTab, setActiveTab] = useState<ActiveTab>('calendario');
+  const [utilityMode, setUtilityMode] = useState<'basica' | 'conversor'>('basica');
   const [showSettings, setShowSettings] = useState(false);
 
   // Estado opcional ao abrir calculadora para editar um registro ou preencher uma data específica
@@ -223,16 +226,17 @@ export function App() {
               type="button"
               onClick={() => {
                 setEditingRecord(null);
-                setActiveTab('conversor');
+                setUtilityMode('basica');
+                setActiveTab('basica');
               }}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium transition-all ${
-                activeTab === 'conversor'
+                activeTab === 'basica'
                   ? 'bg-[#1D2330] text-slate-100 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <ArrowLeftRight className="h-4 w-4" />
-              <span>Conversor</span>
+              <Equal className="h-4 w-4" />
+              <span>Calc. Básica</span>
             </button>
           </nav>
 
@@ -277,7 +281,14 @@ export function App() {
               setEditingRecord(null);
               setActiveTab('lancamentos');
             }}
-            onOpenConverter={() => setActiveTab('conversor')}
+            onOpenBasicCalc={() => {
+              setUtilityMode('basica');
+              setActiveTab('basica');
+            }}
+            onOpenConverter={() => {
+              setUtilityMode('conversor');
+              setActiveTab('basica');
+            }}
           />
         )}
 
@@ -292,7 +303,44 @@ export function App() {
           />
         )}
 
-        {activeTab === 'conversor' && <CurrencyConverter variant="full" />}
+        {activeTab === 'basica' && (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <div className="inline-flex rounded-full border border-[#222834] bg-[#12151A] p-1">
+                <button
+                  type="button"
+                  onClick={() => setUtilityMode('basica')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                    utilityMode === 'basica'
+                      ? 'bg-[#1D2330] text-slate-100 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Equal className="h-3.5 w-3.5" />
+                  <span>Calculadora Básica</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUtilityMode('conversor')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                    utilityMode === 'conversor'
+                      ? 'bg-[#1D2330] text-slate-100 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  <span>Conversor de Moedas</span>
+                </button>
+              </div>
+            </div>
+
+            {utilityMode === 'basica' ? (
+              <BasicCalculator variant="full" />
+            ) : (
+              <CurrencyConverter variant="full" />
+            )}
+          </div>
+        )}
       </main>
 
       {showSettings && (

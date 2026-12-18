@@ -131,8 +131,19 @@ export function evaluateLegs(
     };
   });
 
-  const profits = evaluated.map((e) => e.profitIfWin);
-  const minProfit = Math.min(...profits);
+  const isPopulated = (l: SurebetLeg) => l.odd > 1 && (l.stake > 0 || l.isFreebet);
+  const isTouched = (l: SurebetLeg) =>
+    l.stake > 0 || l.odd > 1 || l.bookmaker.trim() !== '' || l.isFreebet;
+
+  const activeEvaluated = evaluated.filter((e) => isPopulated(e.leg));
+  const touchedLegs = legs.filter(isTouched);
+
+  const profits = (activeEvaluated.length > 0 ? activeEvaluated : evaluated).map(
+    (e) => e.profitIfWin
+  );
+  const isSingleBet = activeEvaluated.length === 1 && touchedLegs.length === 1;
+
+  const minProfit = isSingleBet ? -totalInvested : Math.min(...profits);
   const maxProfit = Math.max(...profits);
   const avgProfit = profits.reduce((a, b) => a + b, 0) / profits.length;
 
@@ -144,10 +155,9 @@ export function evaluateLegs(
 
   const roiPercent = totalInvested > 0 ? (expectedProfit / totalInvested) * 100 : 0;
 
-  // Detecta desequilíbrio entre os lucros das pernas no modo arbitragem
-  // ou desvio do zero nas pernas protegidas no modo duplo
+  // Detecta desequilíbrio entre os lucros das pernas no modo arbitragem (apenas quando 2+ pernas)
   let hasImbalance = false;
-  if (totalInvested > 0 && legs.length >= 2) {
+  if (totalInvested > 0 && activeEvaluated.length >= 2) {
     if (mode === 'arbitragem') {
       hasImbalance = maxProfit - minProfit > 0.5;
     } else {
@@ -160,8 +170,8 @@ export function evaluateLegs(
   }
 
   const isValid =
-    legs.length >= 2 &&
-    legs.every((l) => l.odd > 1 && (l.stake > 0 || l.isFreebet)) &&
+    activeEvaluated.length >= 1 &&
+    touchedLegs.every(isPopulated) &&
     totalInvested > 0;
 
   return {

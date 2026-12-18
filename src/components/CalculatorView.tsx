@@ -54,7 +54,7 @@ import { recognizeSignalFromImage } from '../utils/imageSignalOcr';
 import { parseDiscordSignal } from '../utils/signalParser';
 import { evaluateLegs, recalculateLegs } from '../utils/surebetMath';
 import { verifySurebetCoverage } from '../utils/surebetVerifier';
-import { CurrencyConverter } from './CurrencyConverter';
+import { BasicCalculator } from './BasicCalculator';
 import { DecimalInput } from './DecimalInput';
 
 interface CalculatorViewProps {
@@ -63,6 +63,7 @@ interface CalculatorViewProps {
   initialDate?: string | null;
   onSaveRecord: (record: SurebetRecord) => void;
   onCancelEdit?: () => void;
+  onOpenBasicCalc?: () => void;
   onOpenConverter?: () => void;
 }
 
@@ -88,6 +89,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   initialDate,
   onSaveRecord,
   onCancelEdit,
+  onOpenBasicCalc,
   onOpenConverter,
 }) => {
   const mode = 'arbitragem' as const;
@@ -99,7 +101,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const [showRoundingMenu, setShowRoundingMenu] = useState(false);
 
   const [legs, setLegs] = useState<SurebetLeg[]>(() => {
-    if (initialRecord && initialRecord.legs.length >= 2) {
+    if (initialRecord && initialRecord.legs.length >= 1) {
       return initialRecord.legs.map((l) => ({ ...l }));
     }
     const first = createLeg(0, true);
@@ -480,11 +482,18 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     winningLegId?: string
   ): SurebetRecord => {
     const estProfit = evaluation.avgProfit;
+    const validLegs = legs.filter(
+      (l) => l.odd > 1 && (l.stake > 0 || l.isFreebet)
+    );
 
     let realizedProfit: number | undefined;
     if (status === 'settled') {
-      const winner = evaluation.legs.find((e) => e.leg.id === winningLegId);
-      realizedProfit = winner ? winner.profitIfWin : estProfit;
+      if (winningLegId === 'lost') {
+        realizedProfit = -evaluation.totalInvested;
+      } else {
+        const winner = evaluation.legs.find((e) => e.leg.id === winningLegId);
+        realizedProfit = winner ? winner.profitIfWin : estProfit;
+      }
     }
 
     return {
@@ -492,7 +501,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       event: event.trim() || 'Evento sem título',
       eventDate: eventDate || getTodayISO(),
       mode,
-      legs: legs.map((l) => ({
+      legs: validLegs.map((l) => ({
         ...l,
         bookmaker: l.bookmaker.trim() || 'Casa / Mercado',
       })),
@@ -1281,23 +1290,39 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               Qual perna venceu neste evento? Clique para finalizar e lançar no calendário:
             </p>
             <div className="flex flex-wrap gap-2">
-              {evaluation.legs.map((evLeg, i) => (
-                <button
-                  key={evLeg.leg.id}
-                  type="button"
-                  onClick={() => handleSaveSettled(evLeg.leg.id)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#222834] bg-[#0B0E11] px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300"
-                >
-                  <span>{evLeg.leg.bookmaker || `Perna ${i + 1}`}</span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      evLeg.profitIfWin >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
+              {evaluation.legs
+                .filter((e) => e.leg.odd > 1 && (e.leg.stake > 0 || e.leg.isFreebet))
+                .map((evLeg, i) => (
+                  <button
+                    key={evLeg.leg.id}
+                    type="button"
+                    onClick={() => handleSaveSettled(evLeg.leg.id)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#222834] bg-[#0B0E11] px-3 py-1.5 text-xs text-slate-200 hover:border-emerald-500/60 hover:text-emerald-300"
                   >
-                    ({formatBRL(evLeg.profitIfWin, true)})
+                    <span>{evLeg.leg.bookmaker || `Perna ${i + 1}`}</span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        evLeg.profitIfWin >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      ({formatBRL(evLeg.profitIfWin, true)})
+                    </span>
+                  </button>
+                ))}
+              {evaluation.legs.filter(
+                (e) => e.leg.odd > 1 && (e.leg.stake > 0 || e.leg.isFreebet)
+              ).length === 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleSaveSettled('lost')}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#222834] bg-[#0B0E11] px-3 py-1.5 text-xs text-slate-200 hover:border-rose-500/60 hover:text-rose-300"
+                >
+                  <span>Red / Perdeu</span>
+                  <span className="font-semibold tabular-nums text-rose-400">
+                    ({formatBRL(-evaluation.totalInvested)})
                   </span>
                 </button>
-              ))}
+              )}
             </div>
           </div>
         )}
@@ -1315,7 +1340,15 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {evaluation.legs.map((evLeg, i) => (
+              {evaluation.legs
+                .filter(
+                  (e) =>
+                    e.leg.odd > 1 ||
+                    e.leg.stake > 0 ||
+                    e.leg.bookmaker.trim() !== '' ||
+                    e.leg.isFreebet
+                )
+                .map((evLeg, i) => (
                 <tr key={evLeg.leg.id} className="text-slate-200">
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-2.5">
@@ -1464,9 +1497,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         </div>
         </div>
 
-        {/* Conversor Rápido (lado direito) */}
+        {/* Calculadora Básica (lado direito) */}
         <div className="lg:col-span-4">
-          <CurrencyConverter variant="compact" onOpenFull={onOpenConverter} />
+          <BasicCalculator
+            variant="compact"
+            onOpenFull={onOpenBasicCalc}
+            onOpenConverter={onOpenConverter}
+          />
         </div>
       </div>
     </div>

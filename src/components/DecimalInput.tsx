@@ -47,10 +47,20 @@ export const DecimalInput: React.FC<DecimalInputProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    // Permite apenas dígitos, vírgula e ponto
-    if (!/^[0-9.,]*$/.test(raw)) return;
-    setDraft(raw);
-    const parsed = parseFlexibleNumber(raw);
+    // Remove símbolos de moeda (R$, US$, €) e espaços ao colar
+    const cleaned = raw.replace(/[^0-9.,]/g, '');
+    setDraft(cleaned);
+    const parsed = parseFlexibleNumber(cleaned);
+    onChange(parsed);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text');
+    const cleaned = pasted.replace(/[^0-9.,]/g, '');
+    if (!cleaned) return;
+    e.preventDefault();
+    setDraft(cleaned);
+    const parsed = parseFlexibleNumber(cleaned);
     onChange(parsed);
   };
 
@@ -68,6 +78,7 @@ export const DecimalInput: React.FC<DecimalInputProps> = ({
       value={draft}
       onFocus={handleFocus}
       onChange={handleChange}
+      onPaste={handlePaste}
       onBlur={handleBlur}
       placeholder={placeholder}
       disabled={disabled}

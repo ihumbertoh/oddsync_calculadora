@@ -236,12 +236,34 @@ export function verifySurebetCoverage(
   evaluation: SurebetEvaluation,
   fxRates: FxRatesToBRL = DEFAULT_FX_TO_BRL
 ): SurebetVerificationResult {
-  if (!evaluation.isValid || evaluation.legs.length < 2) {
+  const activeLegs = evaluation.legs.filter(
+    (e) => e.leg.odd > 1 && (e.leg.stake > 0 || e.leg.isFreebet)
+  );
+
+  if (!evaluation.isValid || activeLegs.length === 0) {
     return {
       status: 'idle',
       headline: 'Aguardando odds e valores válidos para verificar a cobertura.',
       impliedProbSum: 0,
       checks: [],
+    };
+  }
+
+  if (activeLegs.length === 1) {
+    const single = activeLegs[0];
+    const f = computeLegFactors(single.leg, fxRates);
+    const implied = f.effectiveOdd > 1 ? (1 / f.effectiveOdd) * 100 : 0;
+    return {
+      status: 'warning',
+      headline: 'Super-Odd / Aposta simples (1 perna, sem proteção).',
+      impliedProbSum: implied,
+      checks: [
+        {
+          level: 'warn',
+          label: 'Sem cobertura oposta',
+          detail: `Se bater: ${formatBRL(single.profitIfWin, true)} · Se não bater: ${formatBRL(-evaluation.totalInvested)}.`,
+        },
+      ],
     };
   }
 

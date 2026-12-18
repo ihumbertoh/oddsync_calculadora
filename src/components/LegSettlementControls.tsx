@@ -126,30 +126,39 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
     );
   }
 
+  const isSingleBet = record.legs.length === 1;
+  const isSettledLost = !isOpen && record.winningLegId === 'lost';
+
   return (
     <div className="mt-3">
       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
         <span className="text-[11px] font-medium text-slate-500">
-          {isOpen
-            ? 'Clique na perna vencedora para liquidar:'
-            : 'Pernas (clique para alterar vencedora)'}
+          {isSingleBet
+            ? isOpen
+              ? 'Super-Odd simples — marque Green ou Red:'
+              : 'Resultado da Super-Odd (clique para alterar)'
+            : isOpen
+              ? 'Clique na perna vencedora para liquidar:'
+              : 'Pernas (clique para alterar vencedora)'}
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedIds(record.winningLegIds ?? []);
-            setDuploMode(true);
-          }}
-          title="Registrar Duplo (quando 2 pernas vencem por Pagamento Antecipado)"
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-            isSettledDuplo
-              ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
-              : 'border-[#222834] bg-[#0B0E11] text-amber-300/80 hover:border-amber-500/50 hover:text-amber-300'
-          }`}
-        >
-          <Sparkles className="h-3 w-3" />
-          <span>Duplo!</span>
-        </button>
+        {!isSingleBet && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedIds(record.winningLegIds ?? []);
+              setDuploMode(true);
+            }}
+            title="Registrar Duplo (quando 2 pernas vencem por Pagamento Antecipado)"
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+              isSettledDuplo
+                ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
+                : 'border-[#222834] bg-[#0B0E11] text-amber-300/80 hover:border-amber-500/50 hover:text-amber-300'
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            <span>Duplo!</span>
+          </button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-[#222834] bg-[#0B0E11]/75 divide-y divide-[#222834]/70">
@@ -218,6 +227,49 @@ export const LegSettlementControls: React.FC<LegSettlementControlsProps> = ({
             </button>
           );
         })}
+
+        {isSingleBet && (
+          <button
+            type="button"
+            onClick={() =>
+              onSettleLeg(
+                record.id,
+                'lost',
+                Math.round(-record.totalInvested * 100) / 100
+              )
+            }
+            className={`flex w-full items-center justify-between gap-3 text-left transition-colors tabular-nums ${
+              compact ? 'px-3 py-2 text-xs' : 'px-3.5 py-2.5 text-xs sm:text-sm'
+            } ${
+              isSettledLost
+                ? 'bg-rose-500/[0.10] hover:bg-rose-500/[0.15]'
+                : 'hover:bg-[#151921]/90'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                  isSettledLost
+                    ? 'border-rose-400 bg-rose-500/20 text-rose-300'
+                    : 'border-slate-700 bg-transparent'
+                }`}
+              >
+                {isSettledLost && <X className="h-2.5 w-2.5" />}
+              </span>
+              <span
+                className={`truncate font-medium ${
+                  isSettledLost ? 'text-rose-200' : 'text-slate-400'
+                }`}
+              >
+                Red / Aposta não bateu
+              </span>
+            </div>
+
+            <span className="text-xs font-semibold text-rose-400 shrink-0">
+              {formatBRL(-record.totalInvested)}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

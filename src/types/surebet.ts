@@ -55,7 +55,7 @@ export interface SurebetRecord {
   estimatedProfit: number;
   roiPercent: number;
   status: SurebetStatus;
-  winningLegId?: string | 'manual' | 'void' | 'duplo';
+  winningLegId?: string | 'manual' | 'void' | 'duplo' | 'lost';
   winningLegIds?: string[];
   realizedProfit?: number;
   notes?: string;

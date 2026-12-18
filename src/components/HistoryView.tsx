@@ -360,6 +360,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                 DUPLO
                               </span>
                             )}
+                            {rec.winningLegId === 'lost' && (
+                              <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                                RED
+                              </span>
+                            )}
+                            {rec.legs.length === 1 && (
+                              <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                                1 perna
+                              </span>
+                            )}
                           </div>
 
                           <h3 className="mt-1.5 text-base font-semibold text-slate-100 truncate">
