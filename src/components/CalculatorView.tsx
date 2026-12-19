@@ -148,6 +148,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     initialRecord?.eventTime ?? savedDraft?.eventTime ?? ''
   );
   const manualTimeClearedRef = useRef(false);
+  const lastAutoTimeRef = useRef<string>('');
   const [rounding, setRounding] = useState<RoundingStep>(
     savedDraft?.rounding ?? defaultRounding
   );
@@ -203,7 +204,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           /^\d{2}:\d{2}$/.test(res.matchedEvent.timeLabel) &&
           !manualTimeClearedRef.current
         ) {
-          setEventTime((prev) => (prev ? prev : res.matchedEvent?.timeLabel || ''));
+          const foundTime = res.matchedEvent.timeLabel;
+          setEventTime((prev) => {
+            if (!prev || prev === lastAutoTimeRef.current) {
+              lastAutoTimeRef.current = foundTime;
+              return foundTime;
+            }
+            return prev;
+          });
         }
       });
     }, 650);
@@ -219,16 +227,18 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       triggerToast('Informe o evento como "Time A vs. Time B" para verificar.');
       return;
     }
+    manualTimeClearedRef.current = false;
     setOnlineEvent({ status: 'loading' });
     void verifyEventOnline(event, eventDate, true).then((res) => {
       setOnlineEvent(res);
       if (
         res.status === 'confirmed' &&
         res.matchedEvent?.timeLabel &&
-        /^\d{2}:\d{2}$/.test(res.matchedEvent.timeLabel) &&
-        !manualTimeClearedRef.current
+        /^\d{2}:\d{2}$/.test(res.matchedEvent.timeLabel)
       ) {
-        setEventTime((prev) => (prev ? prev : res.matchedEvent?.timeLabel || ''));
+        const foundTime = res.matchedEvent.timeLabel;
+        lastAutoTimeRef.current = foundTime;
+        setEventTime(foundTime);
       }
     });
   };
@@ -491,6 +501,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     setEventDate(initialDate ?? getTodayISO());
     setEventTime('');
     manualTimeClearedRef.current = false;
+    lastAutoTimeRef.current = '';
     setLegs([first, second]);
     setShowSettleChoice(false);
     clearPreviewImage();

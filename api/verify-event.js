@@ -75,24 +75,23 @@ function isDateClose(dateA, dateB) {
   return diffDays <= 1.5;
 }
 
-function formatDateCompactRange(dateISO) {
+function formatDateCompact(dateISO) {
   const base = dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO)
     ? dateISO
     : new Date().toISOString().slice(0, 10);
-  const d = new Date(`${base}T12:00:00Z`);
-  const next = new Date(d.getTime() + 86400000);
-  const fmt = (dt) => dt.toISOString().slice(0, 10).replace(/-/g, '');
-  return `${fmt(d)}-${fmt(next)}`;
+  return base.replace(/-/g, '');
 }
 
 function formatTimeBRT(utcIso) {
   if (!utcIso) return '';
   try {
-    return new Date(utcIso).toLocaleTimeString('pt-BR', {
+    const formatted = new Intl.DateTimeFormat('en-GB', {
       hour: '2-digit',
       minute: '2-digit',
+      hourCycle: 'h23',
       timeZone: 'America/Sao_Paulo',
-    });
+    }).format(new Date(utcIso));
+    return /^\d{2}:\d{2}$/.test(formatted) ? formatted : '';
   } catch {
     return '';
   }
@@ -280,10 +279,10 @@ const ESPN_SCOREBOARD_LEAGUES = [
 ];
 
 async function tryEspnScoreboards(teamA, teamB, targetDate) {
-  const datesParam = formatDateCompactRange(targetDate);
+  const dateParam = formatDateCompact(targetDate);
   const requests = ESPN_SCOREBOARD_LEAGUES.map(async (item) => {
-    const url = `https://site.api.espn.com/apis/site/v2/sports/${item.sport}/${item.league}/scoreboard?dates=${datesParam}`;
-    const data = await fetchJsonWithTimeout(url, {}, 3800);
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${item.sport}/${item.league}/scoreboard?dates=${dateParam}`;
+    const data = await fetchJsonWithTimeout(url, {}, 4200);
     return { meta: item, data };
   });
 
