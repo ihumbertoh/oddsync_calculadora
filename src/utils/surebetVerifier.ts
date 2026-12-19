@@ -64,6 +64,7 @@ interface ParsedMarket {
   residualWords: string[];
   hasTwoWayHint: boolean;
   isDnb: boolean;
+  hasEarlyPayout: boolean;
   dcMask?: number; // Bitmask {1=TeamA, 2=Draw, 4=TeamB}
   raw: string;
 }
@@ -180,9 +181,11 @@ const MARKET_STOPWORDS = new Set([
   'game', 'games', 'partidas', 'partida', 'prorrogacao', 'incluso', 'incluindo', 'ot',
   'regular', 'regulamentar', 'not', 'lay', 'back', 'super', 'odd', 'superodd', 'boost',
   'freebet', 'aposta', 'no', 'na', 'nos', 'nas', 'em', 'ao', 'aos', 'a', 'o', 'os',
-  'as', '1x', 'x2', '12', 'vias', 'via', 'perna', 'equipe', 'time', 'selecao',
-  'qualquer', 'momento', 'jogador', 'player', 'team', 'ter', 'conseguir', 'alcancar',
-  'pelo', 'menos', 'ao', 'jogo', 'completo', 'inteiro', 'gg', 'ng', 'sot',
+  'as', '1x', 'x2', '12', 'vias', 'via', 'perna', 'equipe', 'equipa', 'equipas', 'time',
+  'clubes', 'selecao', 'qualquer', 'momento', 'jogador', 'player', 'team', 'ter',
+  'conseguir', 'alcancar', 'pelo', 'menos', 'jogo', 'completo', 'inteiro', 'gg', 'ng',
+  'sot', 'duas', 'dois', 'marcarem', 'fazerem', 'both', 'teams', 'score', 'scores', 'to',
+  'pagamento', 'antecipado', 'antecipada', 'pa', 'early', 'payout', 'vantagem', '2gols',
 ]);
 
 export function parseEventTeams(eventName: string): [string, string] | null {
@@ -392,6 +395,13 @@ function parseMarketFromLabel(
   const period = detectPeriod(norm);
   const statCategory = detectStatCategory(norm);
   const isDnb = /\b(dnb|empate\s+anula|draw\s+no\s+bet)\b/.test(norm);
+  const hasEarlyPayout = /\b(pagamento\s+antecipad[oa]|early\s+payout|2\s*gols?\s*de\s*vantagem|\bpa\b)\b/.test(
+    norm
+  );
+  const isBttsPhrase =
+    /(?:amb[oa]s|as\s+duas|os\s+dois|both)(?:\s+as|\s+os)?(?:\s+equipes?|\s+equipas?|\s+times?|\s+clubes?|\s+teams?)?(?:\s+to)?\s+(?:marcam|marcarem|marcar|score)|\bbtts\b|\bgg\b|\bng\b/.test(
+      norm
+    );
   const hasTwoWayHint =
     isDnb ||
     /\b(ml|moneyline|prorrogacao|sem\s+empate|2\s*vias|nba|wnba|nfl|mlb|ufc|mma|atp|wta|tenis|basquete|volei|esports)\b/.test(
@@ -446,6 +456,8 @@ function parseMarketFromLabel(
     if (explicitExternalCode) {
       teamSide = 'foreign';
       residualWords = [explicitExternalCode.toLowerCase()];
+    } else if (isBttsPhrase) {
+      teamSide = 'none';
     } else if (isPlayerProp) {
       // Em Props de jogador (ex: "Karl-Anthony Towns (NYK) Para fazer um Duplo Duplo"),
       // as palavras restantes sem código de time são o nome do JOGADOR, não um time estrangeiro!
@@ -475,6 +487,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -504,6 +517,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -522,6 +536,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -541,6 +556,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -566,12 +582,13 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
 
   // 2. Ambas marcam / BTTS
-  if (/amb[oa]s(?:\s+as|\s+os)?(?:\s+equipes|\s+times)?\s+marcam|\bbtts\b|\bgg\b|\bng\b/.test(norm)) {
+  if (isBttsPhrase) {
     if (/\bsim\b|\byes\b|\bgg\b/.test(norm)) {
       return {
         kind: 'btts',
@@ -579,13 +596,14 @@ function parseMarketFromLabel(
         statCategory: 'goals',
         isPlayerProp: false,
         period,
-        teamSide,
+        teamSide: explicitExternalCode ? 'foreign' : 'none',
         matchedTeamName,
         explicitExternalCode,
         subjectWords,
         residualWords,
         hasTwoWayHint,
         isDnb,
+        hasEarlyPayout,
         raw: label,
       };
     }
@@ -596,24 +614,33 @@ function parseMarketFromLabel(
         statCategory: 'goals',
         isPlayerProp: false,
         period,
-        teamSide,
+        teamSide: explicitExternalCode ? 'foreign' : 'none',
         matchedTeamName,
         explicitExternalCode,
         subjectWords,
         residualWords,
         hasTwoWayHint,
         isDnb,
+        hasEarlyPayout,
         raw: label,
       };
     }
   }
 
-  // 3. Handicap / Spread com sinal (+3,5 / -3,5 / AH 0.0)
+  // 3. Handicap / Spread com sinal (+3,5 / -3,5 / +0,5 / -0,5 / AH 0.0)
   const hcMatch = norm.match(/([+-]\s*\d+(?:[.,]\d+)?)/);
   if (hcMatch) {
     const cleaned = hcMatch[1].replace(/\s+/g, '').replace(',', '.');
     const val = Number(cleaned);
     if (Number.isFinite(val)) {
+      let hcDcMask: number | undefined;
+      if (val >= 0.5) {
+        // +0,5 (ou +1,5 etc.) no Time A garante vitória/empate do Time A (1X); no Time B garante Empate/Time B (X2)
+        hcDcMask = teamSide === 'A' ? 1 | 2 : teamSide === 'B' ? 2 | 4 : undefined;
+      } else if (Math.abs(val + 0.5) < 0.001) {
+        // -0,5 equivale exatamente à vitória seca do time
+        hcDcMask = teamSide === 'A' ? 1 : teamSide === 'B' ? 4 : undefined;
+      }
       return {
         kind: 'handicap',
         side: val >= 0 ? 'plus' : 'minus',
@@ -629,6 +656,8 @@ function parseMarketFromLabel(
         residualWords,
         hasTwoWayHint,
         isDnb,
+        hasEarlyPayout,
+        dcMask: hcDcMask,
         raw: label,
       };
     }
@@ -649,6 +678,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb: true,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -675,6 +705,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       dcMask,
       raw: label,
     };
@@ -692,6 +723,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       raw: label,
     };
   }
@@ -708,6 +740,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       dcMask: 2,
       raw: label,
     };
@@ -727,6 +760,7 @@ function parseMarketFromLabel(
       residualWords,
       hasTwoWayHint,
       isDnb,
+      hasEarlyPayout,
       dcMask: teamSide === 'A' ? 1 : teamSide === 'B' ? 4 : undefined,
       raw: label,
     };
@@ -744,6 +778,7 @@ function parseMarketFromLabel(
     residualWords,
     hasTwoWayHint,
     isDnb,
+    hasEarlyPayout,
     raw: label,
   };
 }
@@ -1060,36 +1095,51 @@ function verifyMarketCoverage(
       }
     }
 
-    // 4. Cobertura 1X2 + Dupla Chance com bitmask {1=A, 2=Empate, 4=B}
+    // 4. Cobertura 1X2 / Dupla Chance / Handicap +0,5 ou -0,5 com bitmask {1=A, 2=Empate, 4=B}
     if (
-      (a.kind === 'double_chance' || b.kind === 'double_chance' || a.kind === 'draw' || b.kind === 'draw') &&
-      eventCtx
+      eventCtx &&
+      a.dcMask !== undefined &&
+      b.dcMask !== undefined &&
+      (a.kind === 'double_chance' ||
+        b.kind === 'double_chance' ||
+        a.kind === 'draw' ||
+        b.kind === 'draw' ||
+        (a.kind === 'handicap' && b.kind !== 'handicap') ||
+        (b.kind === 'handicap' && a.kind !== 'handicap'))
     ) {
-      if (a.dcMask !== undefined && b.dcMask !== undefined) {
-        const union = a.dcMask | b.dcMask;
-        const overlap = a.dcMask & b.dcMask;
-        if (union === 7) {
-          results.push({
-            level: 'ok',
-            label:
-              overlap > 0
-                ? 'Cobertura total com faixa dupla (Dupla Chance)'
-                : 'Mercados opostos confirmados (1X2 / Dupla Chance)',
-            detail: `"${pA.leg.bookmaker.trim()}" ↔ "${pB.leg.bookmaker.trim()}" cobrem Casa, Empate e Fora.`,
-          });
-          return results;
-        }
-        const missing: string[] = [];
-        if ((union & 1) === 0) missing.push(eventCtx.teamA);
-        if ((union & 2) === 0) missing.push('Empate');
-        if ((union & 4) === 0) missing.push(eventCtx.teamB);
+      const union = a.dcMask | b.dcMask;
+      const overlap = a.dcMask & b.dcMask;
+      const hasPa = a.hasEarlyPayout || b.hasEarlyPayout;
+      const hasWideHc =
+        (a.kind === 'handicap' && (a.signedLine ?? 0) > 0.5) ||
+        (b.kind === 'handicap' && (b.signedLine ?? 0) > 0.5);
+
+      if (union === 7) {
         results.push({
-          level: 'error',
-          label: 'Cobertura incompleta de resultados!',
-          detail: `Falta cobrir: ${missing.join(' e ')}. Se acontecer ${missing.join('/')}, ambas as apostas perdem!`,
+          level: 'ok',
+          label: hasPa
+            ? 'Cobertura total confirmada (Pagamento Antecipado)'
+            : hasWideHc
+              ? 'Cobertura total com faixa dupla (Handicap + Vencedor)'
+              : overlap > 0
+                ? 'Cobertura total com faixa dupla (Dupla Chance)'
+                : 'Cobertura total confirmada (1X2 / Dupla Chance)',
+          detail: hasPa
+            ? `"${pA.leg.bookmaker.trim()}" ↔ "${pB.leg.bookmaker.trim()}" cobrem Casa, Empate e Fora (com chance de duplo green no Pagamento Antecipado).`
+            : `"${pA.leg.bookmaker.trim()}" ↔ "${pB.leg.bookmaker.trim()}" cobrem Casa, Empate e Fora sem buracos.`,
         });
         return results;
       }
+      const missing: string[] = [];
+      if ((union & 1) === 0) missing.push(eventCtx.teamA);
+      if ((union & 2) === 0) missing.push('Empate');
+      if ((union & 4) === 0) missing.push(eventCtx.teamB);
+      results.push({
+        level: 'error',
+        label: 'Cobertura incompleta de resultados!',
+        detail: `Falta cobrir: ${missing.join(' e ')}. Se acontecer ${missing.join('/')}, ambas as apostas perdem!`,
+      });
+      return results;
     }
 
     // Fallback de Empate sem Dupla Chance quando evento não está em 1X2
