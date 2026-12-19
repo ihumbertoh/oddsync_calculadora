@@ -162,15 +162,17 @@ const WEAK_TEAM_TOKENS = new Set([
 
 // Termos de mercado e props que NÃO representam nome de time nem de jogador
 const MARKET_STOPWORDS = new Set([
-  'total', 'de', 'da', 'do', 'dos', 'das', 'gols', 'gol', 'goals', 'pontos', 'ponto',
-  'pts', 'rebotes', 'rebote', 'reb', 'rebs', 'assistencias', 'assistencia', 'ast', 'asts',
-  'cestas', 'cesta', 'bolas', 'bola', 'tres', '3pt', '3pts', '3pm', 'triplos', 'triplo',
-  'duplo', 'dupla', 'double', 'triple', 'pra', 'tocos', 'toco', 'blocks', 'blk',
-  'roubos', 'roubo', 'steals', 'stl', 'turnovers', 'turnover', 'escanteios', 'escanteio',
-  'cantos', 'canto', 'corners', 'cartoes', 'cartao', 'cards', 'amarelo', 'amarelos',
-  'vermelho', 'chutes', 'chute', 'finalizacoes', 'finalizacao', 'arremates', 'alvo',
-  'desarmes', 'defesas', 'saves', 'mais', 'menos', 'acima', 'abaixo', 'over', 'under',
-  'ou', 'e', 'com', 'sem', 'para', 'fazer', 'um', 'uma', 'marcam', 'marca', 'marcara',
+  'total', 'totais', 'de', 'da', 'do', 'dos', 'das', 'gols', 'gol', 'golos', 'golo',
+  'goals', 'pontos', 'ponto', 'pts', 'rebotes', 'rebote', 'reb', 'rebs',
+  'assistencias', 'assistencia', 'ast', 'asts', 'cestas', 'cesta', 'bolas', 'bola',
+  'tres', '3pt', '3pts', '3pm', 'triplos', 'triplo', 'duplo', 'dupla', 'double',
+  'triple', 'pra', 'tocos', 'toco', 'blocks', 'blk', 'roubos', 'roubo', 'steals',
+  'stl', 'turnovers', 'turnover', 'escanteios', 'escanteio', 'cantos', 'canto',
+  'corners', 'cartoes', 'cartao', 'cards', 'amarelo', 'amarelos', 'vermelho',
+  'chutes', 'chute', 'finalizacoes', 'finalizacao', 'arremates', 'arremesso',
+  'arremessos', 'alvo', 'desarmes', 'defesas', 'saves', 'faltas', 'falta',
+  'impedimentos', 'impedimento', 'laterais', 'lateral', 'mais', 'menos', 'acima',
+  'abaixo', 'over', 'under', 'ou', 'e', 'com', 'sem', 'para', 'fazer', 'um', 'uma', 'marcam', 'marca', 'marcara',
   'marcar', 'anotar', 'receber', 'ambas', 'ambos', 'equipes', 'times', 'btts', 'sim',
   'nao', 'yes', 'no', 'empate', 'draw', 'anula', 'dnb', 'vence', 'vencer', 'ganha',
   'ganhar', 'vencedor', 'winner', 'moneyline', 'ml', 'resultado', 'final', 'placar',
@@ -336,7 +338,7 @@ function detectStatCategory(norm: string): StatCategory | null {
   if (/\btocos?\b|\bblocks?\b|\bblk\b/.test(norm)) return 'blocks';
   if (/\broubos?\b|\bsteals?\b|\bstl\b/.test(norm)) return 'steals';
   if (/\bturnovers?\b/.test(norm)) return 'turnovers';
-  if (/chutes?\s*(?:ao|no)\s*gol|finalizacoes?\s*(?:no\s*gol|certas)|no\s*alvo|shots?\s*on\s*target|\bsot\b/.test(norm)) {
+  if (/chutes?\s*(?:ao?|no)\s*gol|finalizacoes?\s*(?:no\s*gol|ao?\s*gol|certas)|no\s*alvo|shots?\s*on\s*target|\bsot\b/.test(norm)) {
     return 'shots_on_target';
   }
   if (/\bchutes?\b|\bfinalizacoes?\b|\barremates?\b|\bshots?\b/.test(norm)) return 'shots';
@@ -408,18 +410,6 @@ function parseMarketFromLabel(
       norm
     );
 
-  const isPlayerProp =
-    statCategory !== null &&
-    statCategory !== 'goals' &&
-    statCategory !== 'corners' &&
-    statCategory !== 'cards'
-      ? true
-      : /\b(para\s+fazer|para\s+marcar|para\s+anotar|para\s+receber|dupl[oa][\s-]*dupl[oa]|tripl[oa][\s-]*dupl[oa]|jogador|player)\b/.test(
-          norm
-        );
-
-  const explicitExternalCode = detectExplicitExternalTeamCode(label, words, eventCtx);
-
   // Palavras de conteúdo (possível nome de time ou jogador)
   const contentWords = words.filter(
     (w) =>
@@ -428,6 +418,34 @@ function parseMarketFromLabel(
       !MARKET_STOPWORDS.has(w) &&
       !WEAK_TEAM_TOKENS.has(w)
   );
+
+  const hasExplicitPlayerPhrase =
+    /\b(para\s+fazer|para\s+marcar|para\s+anotar|para\s+receber|dupl[oa][\s-]*dupl[oa]|tripl[oa][\s-]*dupl[oa]|jogador|player)\b/.test(
+      norm
+    );
+  const isNbaPlayerStat =
+    statCategory === 'double_double' ||
+    statCategory === 'triple_double' ||
+    statCategory === 'pra' ||
+    statCategory === 'pts_reb' ||
+    statCategory === 'pts_ast' ||
+    statCategory === 'reb_ast' ||
+    statCategory === 'rebounds' ||
+    statCategory === 'assists' ||
+    statCategory === 'threes' ||
+    statCategory === 'blocks' ||
+    statCategory === 'steals' ||
+    statCategory === 'turnovers';
+
+  // Só trata como prop de jogador se houver frase de jogador, stat típica de jogador NBA ou nome de jogador no texto
+  const isPlayerProp =
+    hasExplicitPlayerPhrase ||
+    (isNbaPlayerStat && contentWords.length > 0) ||
+    (statCategory !== null &&
+      !['goals', 'corners', 'cards'].includes(statCategory) &&
+      contentWords.length > 0);
+
+  const explicitExternalCode = detectExplicitExternalTeamCode(label, words, eventCtx);
 
   let teamSide: ParsedMarket['teamSide'] = 'none';
   let matchedTeamName: string | undefined;

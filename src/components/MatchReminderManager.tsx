@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   BellOff,
@@ -16,7 +17,7 @@ import { formatDateBR } from '../utils/format';
 interface MatchReminderManagerProps {
   records: SurebetRecord[];
   onDismissReminder: (recordId: string) => void;
-  onOpenRecordInApostas: (dateISO: string) => void;
+  onOpenRecordInApostas: (dateISO: string, recordId: string) => void;
 }
 
 interface ReminderCandidate {
@@ -381,7 +382,7 @@ export const MatchReminderManager: React.FC<MatchReminderManagerProps> = ({
                           type="button"
                           onClick={() => {
                             setMenuOpen(false);
-                            onOpenRecordInApostas(item.record.eventDate);
+                            onOpenRecordInApostas(item.record.eventDate, item.record.id);
                           }}
                           className="shrink-0 rounded-lg border border-[#222834] bg-[#151921] px-2 py-1 text-[10px] font-medium text-slate-300 hover:border-amber-500/40 hover:text-amber-300"
                         >
@@ -397,9 +398,11 @@ export const MatchReminderManager: React.FC<MatchReminderManagerProps> = ({
         )}
       </div>
 
-      {/* Banners flutuantes de alerta (-30 min antes do jogo) */}
-      {(activeAlerts.length > 0 || testBannerOpen) && (
-        <div className="fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col gap-2.5">
+      {/* Banners flutuantes de alerta (-30 min antes do jogo) renderizados no body para não cortar no header */}
+      {(activeAlerts.length > 0 || testBannerOpen) &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed bottom-4 right-4 z-[70] flex max-h-[calc(100vh-5rem)] w-[calc(100vw-2rem)] max-w-md flex-col gap-2.5 overflow-y-auto pr-0.5">
           {testBannerOpen && (
             <div className="rounded-2xl border border-amber-400/60 bg-[#151921]/95 p-4 shadow-2xl backdrop-blur-md">
               <div className="flex items-start justify-between gap-2">
@@ -477,7 +480,7 @@ export const MatchReminderManager: React.FC<MatchReminderManagerProps> = ({
               <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenRecordInApostas(item.record.eventDate)}
+                  onClick={() => onOpenRecordInApostas(item.record.eventDate, item.record.id)}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#222834] bg-[#0B0E11] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-500/40 hover:text-sky-300"
                 >
                   <ExternalLink className="h-3 w-3" />
@@ -494,8 +497,9 @@ export const MatchReminderManager: React.FC<MatchReminderManagerProps> = ({
               </div>
             </div>
           ))}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 };

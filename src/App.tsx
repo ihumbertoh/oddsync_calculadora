@@ -36,6 +36,7 @@ export function App() {
   const [editingRecord, setEditingRecord] = useState<SurebetRecord | null>(null);
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
   const [apostasDate, setApostasDate] = useState<string>(() => getTodayISO());
+  const [highlightRecordId, setHighlightRecordId] = useState<string | null>(null);
 
   useEffect(() => {
     saveAppData(data);
@@ -296,8 +297,10 @@ export function App() {
             <MatchReminderManager
               records={data.records}
               onDismissReminder={handleDismissReminder}
-              onOpenRecordInApostas={(dateISO) => {
+              onOpenRecordInApostas={(dateISO, recordId) => {
+                setEditingRecord(null);
                 setApostasDate(dateISO);
+                setHighlightRecordId(recordId);
                 setActiveTab('lancamentos');
               }}
             />
@@ -363,6 +366,8 @@ export function App() {
             records={data.records}
             selectedDate={apostasDate}
             onChangeSelectedDate={setApostasDate}
+            highlightRecordId={highlightRecordId}
+            onClearHighlight={() => setHighlightRecordId(null)}
             onSettleLeg={handleSettleLeg}
             onSettleDuplo={handleSettleDuplo}
             onSettleManual={handleSettleManual}

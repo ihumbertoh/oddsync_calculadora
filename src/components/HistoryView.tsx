@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -29,6 +29,8 @@ interface HistoryViewProps {
   records: SurebetRecord[];
   selectedDate: string;
   onChangeSelectedDate: (dateISO: string) => void;
+  highlightRecordId?: string | null;
+  onClearHighlight?: () => void;
   onSettleLeg: (recordId: string, winningLegId: string, realizedProfit: number) => void;
   onSettleDuplo: (recordId: string, winningLegIds: string[], realizedProfit: number) => void;
   onSettleManual: (recordId: string, realizedProfit: number, isVoid: boolean) => void;
@@ -50,6 +52,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   records,
   selectedDate,
   onChangeSelectedDate,
+  highlightRecordId,
+  onClearHighlight,
   onSettleLeg,
   onSettleDuplo,
   onSettleManual,
@@ -60,6 +64,30 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [houseFilter, setHouseFilter] = useState<string>('');
   const [manualTarget, setManualTarget] = useState<SurebetRecord | null>(null);
+
+  // Ao clicar em "Ver em Apostas" no lembrete, limpa filtros, mostra a aposta e rola direto até ela
+  useEffect(() => {
+    if (!highlightRecordId) return;
+    setStatusFilter('all');
+    setSearchQuery('');
+    setHouseFilter('');
+
+    const scrollTimer = setTimeout(() => {
+      const el = document.getElementById(`bet-card-${highlightRecordId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 90);
+
+    const clearTimer = setTimeout(() => {
+      onClearHighlight?.();
+    }, 4500);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [highlightRecordId, onClearHighlight]);
 
   const todayISO = getTodayISO();
 
@@ -398,11 +426,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               ? rec.estimatedProfit
               : rec.realizedProfit ?? 0;
 
+            const isHighlighted = highlightRecordId === rec.id;
+
             return (
               <div
                 key={rec.id}
-                className={`rounded-2xl border bg-[#151921] p-4 sm:p-5 shadow-lg transition-colors ${
-                  isOpen ? 'border-amber-500/35' : 'border-[#222834]'
+                id={`bet-card-${rec.id}`}
+                className={`rounded-2xl border bg-[#151921] p-4 sm:p-5 shadow-lg transition-all ${
+                  isHighlighted
+                    ? 'border-amber-400 ring-2 ring-amber-400/70 shadow-[0_0_24px_rgba(245,158,11,0.3)]'
+                    : isOpen
+                      ? 'border-amber-500/35'
+                      : 'border-[#222834]'
                 }`}
               >
                 {/* Cabeçalho do card */}
