@@ -439,6 +439,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </span>
                       </span>
 
+                      {rec.eventTime && (
+                        <span
+                          title={
+                            isOpen
+                              ? 'Lembrete programado 30 min antes do início'
+                              : 'Horário do jogo'
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-300 tabular-nums"
+                        >
+                          <Clock className="h-2.5 w-2.5" />
+                          {rec.eventTime}
+                        </span>
+                      )}
+
                       {rec.winningLegId === 'void' && (
                         <span className="rounded bg-slate-700/60 px-2 py-0.5 text-[10px] font-medium text-slate-300">
                           Void / Anulada

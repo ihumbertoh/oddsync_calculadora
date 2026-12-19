@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardPaste,
+  Clock,
   Copy,
   ExternalLink,
   Gift,
@@ -96,6 +97,7 @@ const CALC_DRAFT_KEY = 'oddsync_calc_draft_v1';
 interface CalcDraft {
   event: string;
   eventDate: string;
+  eventTime?: string;
   rounding: RoundingStep;
   legs: SurebetLeg[];
 }
@@ -109,6 +111,7 @@ function loadCalcDraft(): CalcDraft | null {
     return {
       event: typeof parsed.event === 'string' ? parsed.event : '',
       eventDate: typeof parsed.eventDate === 'string' ? parsed.eventDate : getTodayISO(),
+      eventTime: typeof parsed.eventTime === 'string' ? parsed.eventTime : '',
       rounding:
         parsed.rounding === 1 || parsed.rounding === 5 || parsed.rounding === 10
           ? parsed.rounding
@@ -141,6 +144,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   const [eventDate, setEventDate] = useState(
     initialRecord?.eventDate ?? initialDate ?? savedDraft?.eventDate ?? getTodayISO()
   );
+  const [eventTime, setEventTime] = useState(
+    initialRecord?.eventTime ?? savedDraft?.eventTime ?? ''
+  );
+  const manualTimeClearedRef = useRef(false);
   const [rounding, setRounding] = useState<RoundingStep>(
     savedDraft?.rounding ?? defaultRounding
   );
@@ -188,7 +195,16 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
 
     const timer = setTimeout(() => {
       void verifyEventOnline(event, eventDate).then((res) => {
-        if (active) setOnlineEvent(res);
+        if (!active) return;
+        setOnlineEvent(res);
+        if (
+          res.status === 'confirmed' &&
+          res.matchedEvent?.timeLabel &&
+          /^\d{2}:\d{2}$/.test(res.matchedEvent.timeLabel) &&
+          !manualTimeClearedRef.current
+        ) {
+          setEventTime((prev) => (prev ? prev : res.matchedEvent?.timeLabel || ''));
+        }
       });
     }, 650);
 
@@ -204,13 +220,23 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       return;
     }
     setOnlineEvent({ status: 'loading' });
-    void verifyEventOnline(event, eventDate, true).then(setOnlineEvent);
+    void verifyEventOnline(event, eventDate, true).then((res) => {
+      setOnlineEvent(res);
+      if (
+        res.status === 'confirmed' &&
+        res.matchedEvent?.timeLabel &&
+        /^\d{2}:\d{2}$/.test(res.matchedEvent.timeLabel) &&
+        !manualTimeClearedRef.current
+      ) {
+        setEventTime((prev) => (prev ? prev : res.matchedEvent?.timeLabel || ''));
+      }
+    });
   };
 
   useEffect(() => {
     if (initialRecord || initialDate) return;
     try {
-      const draft: CalcDraft = { event, eventDate, rounding, legs };
+      const draft: CalcDraft = { event, eventDate, eventTime, rounding, legs };
       localStorage.setItem(CALC_DRAFT_KEY, JSON.stringify(draft));
     } catch {
       // ignore storage errors
@@ -463,6 +489,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
     const second = createLeg(1, false);
     setEvent('');
     setEventDate(initialDate ?? getTodayISO());
+    setEventTime('');
+    manualTimeClearedRef.current = false;
     setLegs([first, second]);
     setShowSettleChoice(false);
     clearPreviewImage();
@@ -609,6 +637,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       id: initialRecord?.id ?? `sb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       event: event.trim() || 'Evento sem título',
       eventDate: eventDate || getTodayISO(),
+      eventTime: eventTime.trim() || undefined,
+      reminderDismissed:
+        initialRecord && initialRecord.eventTime === (eventTime.trim() || undefined)
+          ? initialRecord.reminderDismissed
+          : false,
       mode,
       legs: validLegs.map((l) => ({
         ...l,
@@ -833,6 +866,23 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                 className="w-full sm:w-auto rounded-full border border-[#222834] bg-[#12151A] py-1 pl-8 pr-2.5 text-xs text-slate-300 focus:border-amber-500/60 focus:outline-none"
               />
             </div>
+            <div
+              className="relative flex items-center shrink-0"
+              title="Horário de início do jogo (gera lembrete automático 30 min antes)"
+            >
+              <Clock className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-amber-400/80" />
+              <input
+                type="time"
+                value={eventTime}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  manualTimeClearedRef.current = val === '';
+                  setEventTime(val);
+                }}
+                aria-label="Horário do evento"
+                className="rounded-full border border-[#222834] bg-[#12151A] py-1 pl-7 pr-2 text-xs text-slate-300 focus:border-amber-500/60 focus:outline-none"
+              />
+            </div>
           </div>
 
           {/* Total Investido + ROI + Ações */}
@@ -1050,6 +1100,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                         className="mr-2 rounded-full bg-[#151921] px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 focus:outline-none cursor-pointer"
                       >
                         <option value="BRL">BRL</option>
+                        <option value="USDT">USDT</option>
                         <option value="USD">USD</option>
                         <option value="EUR">EUR</option>
                       </select>
@@ -1142,11 +1193,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
                           onChange={(e) => {
                             const valStr = e.target.value;
                             if (valStr === '') return;
+                            const comm = Number(valStr);
                             handleLegParamChange(leg.id, {
-                              commission: Number(valStr),
+                              commission: comm,
+                              ...(comm === 1 ? { currency: 'USDT' as LegCurrency } : {}),
                             });
                           }}
-                          title="Selecionar comissão da SX.bet (1%)"
+                          title="Selecionar comissão da SX.bet (1% e altera moeda para USDT)"
                           aria-label={`Preset de comissão da perna ${idx + 1}`}
                           className="mr-1.5 max-w-[52px] rounded-full bg-[#151921] px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 focus:outline-none cursor-pointer"
                         >

@@ -127,7 +127,7 @@ export function parseDiscordSignal(rawText: string): ParsedDiscordSignal | null 
     const type: BetType = typeRaw === 'lay' ? 'lay' : 'back';
     const isFreebet = freebetRaw === 'true' || freebetRaw === '1';
     const currency: LegCurrency =
-      currRaw === 'USD' || currRaw === 'EUR' ? currRaw : 'BRL';
+      currRaw === 'USDT' || currRaw === 'USD' || currRaw === 'EUR' ? currRaw : 'BRL';
 
     const book = bookmakerNames[i] ?? '';
     legs.push({

@@ -1,5 +1,5 @@
 // Endpoint serverless (Vercel) e middleware (Vite dev) para verificar evento e times online
-// Consulta SofaScore (quando acessível), ESPN (API pública JSON) e TheSportsDB.
+// Consulta SofaScore, ESPN (busca de jogos + scoreboards diários de ligas + agendas de times) e TheSportsDB.
 
 function normalizeText(s) {
   return String(s || '')
@@ -16,7 +16,8 @@ const WEAK_CLUB_TOKENS = new Set([
   'aa', 'ae', 'af', 'as', 'ss', 'us', 'sv', 'bv', 'fk', 'nk', 'sk', 'if', 'bk',
   'de', 'da', 'do', 'dos', 'das', 'del', 'la', 'le', 'les', 'los', 'el', 'al',
   'the', 'and', 'club', 'clube', 'atletico', 'sport', 'real', 'city', 'united',
-  'fc', 'new', 'san', 'los', 'las', 'sao', 'santa', 'st',
+  'new', 'san', 'los', 'las', 'sao', 'santa', 'st', 'afc', 'rovers', 'wanderers',
+  'albion', 'town', 'athletic', 'rovers',
 ]);
 
 function splitEventTeams(eventName) {
@@ -38,6 +39,14 @@ function teamTokens(name) {
     .filter((t) => t.length >= 2);
 }
 
+function tokenEqualsOrSimilar(qt, ct) {
+  if (qt === ct) return true;
+  if (qt.replace(/s$/, '') === ct.replace(/s$/, '')) return true;
+  if (qt.length >= 4 && ct.includes(qt)) return true;
+  if (ct.length >= 4 && qt.includes(ct)) return true;
+  return false;
+}
+
 function teamsMatch(queryTeam, candidateTeam) {
   const qNorm = normalizeText(queryTeam);
   const cNorm = normalizeText(candidateTeam);
@@ -54,9 +63,7 @@ function teamsMatch(queryTeam, candidateTeam) {
   const poolQ = qStrong.length > 0 ? qStrong : qTokens;
   const poolC = cStrong.length > 0 ? cStrong : cTokens;
 
-  return poolQ.some((qt) =>
-    poolC.some((ct) => qt === ct || (qt.length >= 5 && ct.includes(qt)) || (ct.length >= 5 && qt.includes(ct)))
-  );
+  return poolQ.some((qt) => poolC.some((ct) => tokenEqualsOrSimilar(qt, ct)));
 }
 
 function isDateClose(dateA, dateB) {
@@ -66,6 +73,40 @@ function isDateClose(dateA, dateB) {
   if (!Number.isFinite(tA) || !Number.isFinite(tB)) return true;
   const diffDays = Math.abs(tA - tB) / (1000 * 60 * 60 * 24);
   return diffDays <= 1.5;
+}
+
+function formatDateCompactRange(dateISO) {
+  const base = dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO)
+    ? dateISO
+    : new Date().toISOString().slice(0, 10);
+  const d = new Date(`${base}T12:00:00Z`);
+  const next = new Date(d.getTime() + 86400000);
+  const fmt = (dt) => dt.toISOString().slice(0, 10).replace(/-/g, '');
+  return `${fmt(d)}-${fmt(next)}`;
+}
+
+function formatTimeBRT(utcIso) {
+  if (!utcIso) return '';
+  try {
+    return new Date(utcIso).toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Sao_Paulo',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function formatDateBRT(utcIso) {
+  if (!utcIso) return '';
+  try {
+    return new Date(utcIso).toLocaleDateString('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+    });
+  } catch {
+    return '';
+  }
 }
 
 function classifySport(source, rawSport, rawLeague) {
@@ -125,57 +166,74 @@ async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 4200) {
   }
 }
 
+function matchSofaEventObject(ev, teamA, teamB, targetDate) {
+  if (!ev?.homeTeam?.name || !ev?.awayTeam?.name) return null;
+  const home = ev.homeTeam.name;
+  const away = ev.awayTeam.name;
+  const matchDirect =
+    (teamsMatch(teamA, home) && teamsMatch(teamB, away)) ||
+    (teamsMatch(teamA, away) && teamsMatch(teamB, home));
+  if (!matchDirect) return null;
+
+  const evDateUTC = ev.startTimestamp
+    ? new Date(ev.startTimestamp * 1000).toISOString()
+    : '';
+  const evDateBRT = evDateUTC ? formatDateBRT(evDateUTC) : '';
+  if (targetDate && evDateBRT && !isDateClose(targetDate, evDateBRT)) return null;
+
+  const sportRaw = ev.tournament?.category?.sport?.name || 'Football';
+  const sportSlug = ev.tournament?.category?.sport?.slug || 'football';
+  const league = ev.tournament?.name || '';
+  const { sportLabel, isTwoWay } = classifySport('SofaScore', sportRaw, league);
+
+  return {
+    status: 'confirmed',
+    source: 'SofaScore',
+    matchedEvent: {
+      homeTeam: home,
+      awayTeam: away,
+      sport: sportLabel,
+      league,
+      isTwoWay,
+      dateISO: evDateBRT || targetDate || '',
+      timeLabel: evDateUTC ? formatTimeBRT(evDateUTC) : '',
+      eventUrl:
+        ev.slug && ev.customId && ev.id
+          ? `https://www.sofascore.com/pt/${sportSlug}/match/${ev.slug}/${ev.customId}#id:${ev.id}`
+          : 'https://www.sofascore.com/pt',
+    },
+  };
+}
+
 async function trySofaScore(teamA, teamB, targetDate) {
   const query = `${teamA} ${teamB}`.trim();
-  const data = await fetchJsonWithTimeout(
+  const urls = [
     `https://api.sofascore.com/api/v1/search/events?q=${encodeURIComponent(query)}`,
-    { Referer: 'https://www.sofascore.com/' },
-    3500
+    `https://api.sofascore.com/api/v1/search/all?q=${encodeURIComponent(teamA)}`,
+  ];
+  if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+    urls.push(`https://api.sofascore.com/api/v1/sport/football/scheduled-events/${targetDate}`);
+  }
+
+  const responses = await Promise.allSettled(
+    urls.map((u) => fetchJsonWithTimeout(u, { Referer: 'https://www.sofascore.com/' }, 3200))
   );
-  const results = Array.isArray(data?.results) ? data.results : [];
-  for (const item of results) {
-    const ev = item?.entity;
-    if (!ev?.homeTeam?.name || !ev?.awayTeam?.name) continue;
-    const home = ev.homeTeam.name;
-    const away = ev.awayTeam.name;
-    const matchDirect =
-      (teamsMatch(teamA, home) && teamsMatch(teamB, away)) ||
-      (teamsMatch(teamA, away) && teamsMatch(teamB, home));
-    if (!matchDirect) continue;
 
-    const evDate = ev.startTimestamp
-      ? new Date(ev.startTimestamp * 1000).toISOString().slice(0, 10)
-      : '';
-    if (targetDate && evDate && !isDateClose(targetDate, evDate)) continue;
-
-    const sportRaw = ev.tournament?.category?.sport?.name || '';
-    const sportSlug = ev.tournament?.category?.sport?.slug || 'football';
-    const league = ev.tournament?.name || '';
-    const { sportLabel, isTwoWay } = classifySport('SofaScore', sportRaw, league);
-
-    return {
-      status: 'confirmed',
-      source: 'SofaScore',
-      matchedEvent: {
-        homeTeam: home,
-        awayTeam: away,
-        sport: sportLabel,
-        league,
-        isTwoWay,
-        dateISO: evDate || targetDate || '',
-        timeLabel: ev.startTimestamp
-          ? new Date(ev.startTimestamp * 1000).toLocaleTimeString('pt-BR', {
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: 'America/Sao_Paulo',
-            })
-          : '',
-        eventUrl:
-          ev.slug && ev.customId && ev.id
-            ? `https://www.sofascore.com/pt/${sportSlug}/match/${ev.slug}/${ev.customId}#id:${ev.id}`
-            : 'https://www.sofascore.com/pt',
-      },
-    };
+  for (const r of responses) {
+    if (r.status !== 'fulfilled' || !r.value) continue;
+    const data = r.value;
+    if (Array.isArray(data.results)) {
+      for (const item of data.results) {
+        const hit = matchSofaEventObject(item?.entity, teamA, teamB, targetDate);
+        if (hit) return hit;
+      }
+    }
+    if (Array.isArray(data.events)) {
+      for (const ev of data.events) {
+        const hit = matchSofaEventObject(ev, teamA, teamB, targetDate);
+        if (hit) return hit;
+      }
+    }
   }
   return null;
 }
@@ -191,14 +249,140 @@ function normalizeEspnQuery(name) {
     .replace(/\bokc\b/gi, 'Oklahoma City');
 }
 
+const ESPN_SCOREBOARD_LEAGUES = [
+  { sport: 'soccer', league: 'eng.1', label: 'Premier League' },
+  { sport: 'soccer', league: 'eng.2', label: 'Championship' },
+  { sport: 'soccer', league: 'eng.3', label: 'League One' },
+  { sport: 'soccer', league: 'eng.fa', label: 'FA Cup' },
+  { sport: 'soccer', league: 'esp.1', label: 'La Liga' },
+  { sport: 'soccer', league: 'esp.2', label: 'La Liga 2' },
+  { sport: 'soccer', league: 'ita.1', label: 'Serie A' },
+  { sport: 'soccer', league: 'ita.2', label: 'Serie B' },
+  { sport: 'soccer', league: 'ger.1', label: 'Bundesliga' },
+  { sport: 'soccer', league: 'ger.2', label: '2. Bundesliga' },
+  { sport: 'soccer', league: 'fra.1', label: 'Ligue 1' },
+  { sport: 'soccer', league: 'por.1', label: 'Liga Portugal' },
+  { sport: 'soccer', league: 'ned.1', label: 'Eredivisie' },
+  { sport: 'soccer', league: 'tur.1', label: 'Süper Lig' },
+  { sport: 'soccer', league: 'sco.1', label: 'Scottish Premiership' },
+  { sport: 'soccer', league: 'bra.1', label: 'Brasileirão' },
+  { sport: 'soccer', league: 'arg.1', label: 'Liga Argentina' },
+  { sport: 'soccer', league: 'usa.1', label: 'MLS' },
+  { sport: 'soccer', league: 'uefa.champions', label: 'Champions League' },
+  { sport: 'soccer', league: 'uefa.europa', label: 'Europa League' },
+  { sport: 'soccer', league: 'uefa.europa.conf', label: 'Conference League' },
+  { sport: 'basketball', league: 'nba', label: 'NBA' },
+  { sport: 'football', league: 'nfl', label: 'NFL' },
+  { sport: 'hockey', league: 'nhl', label: 'NHL' },
+  { sport: 'baseball', league: 'mlb', label: 'MLB' },
+  { sport: 'tennis', league: 'atp', label: 'ATP' },
+  { sport: 'tennis', league: 'wta', label: 'WTA' },
+];
+
+async function tryEspnScoreboards(teamA, teamB, targetDate) {
+  const datesParam = formatDateCompactRange(targetDate);
+  const requests = ESPN_SCOREBOARD_LEAGUES.map(async (item) => {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${item.sport}/${item.league}/scoreboard?dates=${datesParam}`;
+    const data = await fetchJsonWithTimeout(url, {}, 3800);
+    return { meta: item, data };
+  });
+
+  const settled = await Promise.allSettled(requests);
+  let mismatchFallback = null;
+
+  for (const res of settled) {
+    if (res.status !== 'fulfilled' || !res.value?.data) continue;
+    const { meta, data } = res.value;
+    const events = Array.isArray(data.events) ? data.events : [];
+    const leagueName = data?.leagues?.[0]?.abbreviation || data?.leagues?.[0]?.name || meta.label;
+    const { sportLabel, isTwoWay } = classifySport('ESPN', meta.sport, meta.league);
+
+    for (const ev of events) {
+      const competitors = ev?.competitions?.[0]?.competitors;
+      if (!Array.isArray(competitors) || competitors.length < 2) continue;
+      const homeComp = competitors.find((c) => c.homeAway === 'home') || competitors[0];
+      const awayComp = competitors.find((c) => c.homeAway === 'away') || competitors[1];
+      const home = homeComp?.team?.displayName || homeComp?.team?.name || '';
+      const away = awayComp?.team?.displayName || awayComp?.team?.name || '';
+      if (!home || !away) continue;
+
+      const evDateUTC = typeof ev.date === 'string' ? ev.date : '';
+      const evDateBRT = evDateUTC ? formatDateBRT(evDateUTC) : '';
+
+      const matchesBoth =
+        (teamsMatch(teamA, home) && teamsMatch(teamB, away)) ||
+        (teamsMatch(teamA, away) && teamsMatch(teamB, home));
+
+      if (matchesBoth && (!targetDate || isDateClose(targetDate, evDateBRT))) {
+        return {
+          status: 'confirmed',
+          source: 'ESPN',
+          matchedEvent: {
+            homeTeam: home,
+            awayTeam: away,
+            sport: sportLabel,
+            league: leagueName,
+            isTwoWay,
+            dateISO: evDateBRT || targetDate || '',
+            timeLabel: formatTimeBRT(evDateUTC),
+            eventUrl: ev?.links?.[0]?.href || '',
+          },
+        };
+      }
+
+      if (targetDate && evDateBRT === targetDate && !mismatchFallback) {
+        const hitA = teamsMatch(teamA, home) || teamsMatch(teamA, away);
+        const hitB = teamsMatch(teamB, home) || teamsMatch(teamB, away);
+        if (hitA && !hitB) {
+          const actualOpp = teamsMatch(teamA, home) ? away : home;
+          mismatchFallback = {
+            status: 'opponent_mismatch',
+            source: 'ESPN',
+            matchedEvent: {
+              homeTeam: home,
+              awayTeam: away,
+              sport: sportLabel,
+              league: leagueName,
+              isTwoWay,
+              dateISO: evDateBRT,
+              timeLabel: formatTimeBRT(evDateUTC),
+              eventUrl: ev?.links?.[0]?.href || '',
+            },
+            mismatchDetail: `"${teamA}" joga contra "${actualOpp}" em ${evDateBRT.split('-').reverse().join('/')}, e não contra "${teamB}".`,
+          };
+        } else if (hitB && !hitA) {
+          const actualOpp = teamsMatch(teamB, home) ? away : home;
+          mismatchFallback = {
+            status: 'opponent_mismatch',
+            source: 'ESPN',
+            matchedEvent: {
+              homeTeam: home,
+              awayTeam: away,
+              sport: sportLabel,
+              league: leagueName,
+              isTwoWay,
+              dateISO: evDateBRT,
+              timeLabel: formatTimeBRT(evDateUTC),
+              eventUrl: ev?.links?.[0]?.href || '',
+            },
+            mismatchDetail: `"${teamB}" joga contra "${actualOpp}" em ${evDateBRT.split('-').reverse().join('/')}, e não contra "${teamA}".`,
+          };
+        }
+      }
+    }
+  }
+
+  return mismatchFallback;
+}
+
 async function fetchEspnTeamCandidates(teamName) {
   const expanded = normalizeEspnQuery(teamName);
   const data = await fetchJsonWithTimeout(
     `https://site.web.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(
       expanded
-    )}&limit=5&mode=prefix&type=team`,
+    )}&limit=6&mode=prefix&type=team`,
     {},
-    3800
+    3500
   );
   const items = Array.isArray(data?.items) ? data.items : [];
   return items.filter(
@@ -211,7 +395,7 @@ async function fetchEspnTeamCandidates(teamName) {
   );
 }
 
-async function tryEspn(teamA, teamB, targetDate) {
+async function tryEspnTeamSchedules(teamA, teamB, targetDate) {
   const [candA, candB] = await Promise.all([
     fetchEspnTeamCandidates(teamA),
     fetchEspnTeamCandidates(teamB),
@@ -230,7 +414,7 @@ async function tryEspn(teamA, teamB, targetDate) {
         cand.sport
       )}/${encodeURIComponent(cand.league)}/teams/${encodeURIComponent(cand.id)}/schedule`,
       {},
-      4000
+      3800
     );
     const events = Array.isArray(sched?.events) ? sched.events : [];
     const { sportLabel, isTwoWay } = classifySport('ESPN', cand.sport, cand.league);
@@ -245,9 +429,7 @@ async function tryEspn(teamA, teamB, targetDate) {
       const home = homeComp?.team?.displayName || homeComp?.team?.name || '';
       const away = awayComp?.team?.displayName || awayComp?.team?.name || '';
       const evDateUTC = typeof ev.date === 'string' ? ev.date : '';
-      const evDateBRT = evDateUTC
-        ? new Date(evDateUTC).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
-        : '';
+      const evDateBRT = evDateUTC ? formatDateBRT(evDateUTC) : '';
 
       const matchesBoth =
         (teamsMatch(teamA, home) && teamsMatch(teamB, away)) ||
@@ -264,19 +446,12 @@ async function tryEspn(teamA, teamB, targetDate) {
             league: String(cand.league || '').toUpperCase(),
             isTwoWay,
             dateISO: evDateBRT || targetDate || '',
-            timeLabel: evDateUTC
-              ? new Date(evDateUTC).toLocaleTimeString('pt-BR', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZone: 'America/Sao_Paulo',
-                })
-              : '',
+            timeLabel: formatTimeBRT(evDateUTC),
             eventUrl: ev?.links?.[0]?.href || '',
           },
         };
       }
 
-      // Se estamos pesquisando no dia específico e Team A (ou Team B) joga contra OUTRO adversário neste dia!
       if (targetDate && evDateBRT && evDateBRT === targetDate && !dateMismatchSuggestion) {
         const expectedOther = side === 'A' ? teamB : teamA;
         const queriedTeam = side === 'A' ? teamA : teamB;
@@ -292,13 +467,7 @@ async function tryEspn(teamA, teamB, targetDate) {
               league: String(cand.league || '').toUpperCase(),
               isTwoWay,
               dateISO: evDateBRT,
-              timeLabel: evDateUTC
-                ? new Date(evDateUTC).toLocaleTimeString('pt-BR', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    timeZone: 'America/Sao_Paulo',
-                  })
-                : '',
+              timeLabel: formatTimeBRT(evDateUTC),
               eventUrl: ev?.links?.[0]?.href || '',
             },
             mismatchDetail: `"${cand.displayName}" joga contra "${actualOther}" em ${evDateBRT.split('-').reverse().join('/')}, e não contra "${expectedOther}".`,
@@ -312,18 +481,28 @@ async function tryEspn(teamA, teamB, targetDate) {
 }
 
 async function tryTheSportsDb(teamA, teamB, targetDate) {
-  const queries = [
-    `${teamA} vs ${teamB}`,
-    `${teamB} vs ${teamA}`,
-    teamA,
+  const urls = [
+    `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(`${teamA} vs ${teamB}`)}`,
+    `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(teamA)}`,
+    `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(teamB)}`,
   ];
-  for (const q of queries) {
-    const data = await fetchJsonWithTimeout(
-      `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(q)}`,
-      {},
-      3800
-    );
-    const list = Array.isArray(data?.event) ? data.event : [];
+  if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+    urls.unshift(`https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${targetDate}&s=Soccer`);
+    urls.unshift(`https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${targetDate}&s=Basketball`);
+  }
+
+  const settled = await Promise.allSettled(
+    urls.map((u) => fetchJsonWithTimeout(u, {}, 3800))
+  );
+
+  for (const res of settled) {
+    if (res.status !== 'fulfilled' || !res.value) continue;
+    const data = res.value;
+    const list = Array.isArray(data.events)
+      ? data.events
+      : Array.isArray(data.event)
+        ? data.event
+        : [];
     for (const ev of list) {
       const home = ev?.strHomeTeam || '';
       const away = ev?.strAwayTeam || '';
@@ -334,6 +513,9 @@ async function tryTheSportsDb(teamA, teamB, targetDate) {
       if (!matchesBoth) continue;
       if (targetDate && ev.dateEvent && !isDateClose(targetDate, ev.dateEvent)) continue;
 
+      const utcString =
+        ev.strTimestamp ||
+        (ev.dateEvent && ev.strTime ? `${ev.dateEvent}T${ev.strTime.slice(0, 8)}Z` : '');
       const { sportLabel, isTwoWay } = classifySport('TheSportsDB', ev.strSport, ev.strLeague);
       return {
         status: 'confirmed',
@@ -345,7 +527,11 @@ async function tryTheSportsDb(teamA, teamB, targetDate) {
           league: ev.strLeague || '',
           isTwoWay,
           dateISO: ev.dateEvent || targetDate || '',
-          timeLabel: typeof ev.strTime === 'string' ? ev.strTime.slice(0, 5) : '',
+          timeLabel: utcString
+            ? formatTimeBRT(utcString)
+            : typeof ev.strTime === 'string'
+              ? ev.strTime.slice(0, 5)
+              : '',
           eventUrl: '',
         },
       };
@@ -365,16 +551,23 @@ export async function verifyEventOnlineCore(eventName, dateISO = '') {
 
   const [teamA, teamB] = teams;
 
-  const sofa = await trySofaScore(teamA, teamB, dateISO);
-  if (sofa) return sofa;
+  // Executa SofaScore, ESPN Scoreboards (27 ligas) e ESPN Team Schedules em paralelo para máxima velocidade e cobertura!
+  const [sofaRes, scoreboardRes, scheduleRes, tsdbRes] = await Promise.allSettled([
+    trySofaScore(teamA, teamB, dateISO),
+    tryEspnScoreboards(teamA, teamB, dateISO),
+    tryEspnTeamSchedules(teamA, teamB, dateISO),
+    tryTheSportsDb(teamA, teamB, dateISO),
+  ]);
 
-  const espn = await tryEspn(teamA, teamB, dateISO);
-  if (espn && espn.status === 'confirmed') return espn;
+  const candidates = [sofaRes, scoreboardRes, scheduleRes, tsdbRes]
+    .filter((r) => r.status === 'fulfilled' && r.value)
+    .map((r) => r.value);
 
-  const tsdb = await tryTheSportsDb(teamA, teamB, dateISO);
-  if (tsdb) return tsdb;
+  const confirmed = candidates.find((c) => c.status === 'confirmed');
+  if (confirmed) return confirmed;
 
-  if (espn && espn.status === 'opponent_mismatch') return espn;
+  const mismatch = candidates.find((c) => c.status === 'opponent_mismatch');
+  if (mismatch) return mismatch;
 
   return {
     status: 'not_found',

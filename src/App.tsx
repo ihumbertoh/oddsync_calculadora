@@ -21,6 +21,7 @@ import { CalendarDashboard } from './components/CalendarDashboard';
 import { CalculatorView } from './components/CalculatorView';
 import { CurrencyConverter } from './components/CurrencyConverter';
 import { HistoryView } from './components/HistoryView';
+import { MatchReminderManager } from './components/MatchReminderManager';
 import { SettingsModal } from './components/SettingsModal';
 
 type ActiveTab = 'calendario' | 'calculadora' | 'lancamentos' | 'basica';
@@ -165,6 +166,15 @@ export function App() {
     }));
   };
 
+  const handleDismissReminder = (recordId: string) => {
+    setData((prev) => ({
+      ...prev,
+      records: prev.records.map((r) =>
+        r.id === recordId ? { ...r, reminderDismissed: true } : r
+      ),
+    }));
+  };
+
   const handleUpdateGoal = (yearMonth: string, goal: number) => {
     setData((prev) => ({
       ...prev,
@@ -281,16 +291,27 @@ export function App() {
             </button>
           </nav>
 
-          {/* Configurações */}
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            title="Configurações e Backup"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#222834] bg-[#151921] px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white transition-colors"
-          >
-            <Settings className="h-4 w-4" />
-            <span className="hidden md:inline">Configurações</span>
-          </button>
+          {/* Lembretes + Configurações */}
+          <div className="flex items-center gap-2">
+            <MatchReminderManager
+              records={data.records}
+              onDismissReminder={handleDismissReminder}
+              onOpenRecordInApostas={(dateISO) => {
+                setApostasDate(dateISO);
+                setActiveTab('lancamentos');
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowSettings(true)}
+              title="Configurações e Backup"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#222834] bg-[#151921] px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white transition-colors"
+            >
+              <Settings className="h-4 w-4" />
+              <span className="hidden md:inline">Configurações</span>
+            </button>
+          </div>
         </div>
       </header>
 

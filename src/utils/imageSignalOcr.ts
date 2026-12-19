@@ -116,6 +116,7 @@ function normalizeCommissionCandidate(token: string): number {
 }
 
 function detectCurrencyInLine(line: string): LegCurrency {
+  if (/\bUSDT\b/i.test(line)) return 'USDT';
   if (/\bUSD\b/i.test(line)) return 'USD';
   if (/\bEUR\b/i.test(line)) return 'EUR';
   return 'BRL';
@@ -167,7 +168,7 @@ export function parseOcrCalculatorText(rawText: string): OcrParseResult {
     }
 
     const lineCurrency = detectCurrencyInLine(line);
-    const hasCurrencyTag = /\b(BRL|USD|EUR)\b/i.test(line);
+    const hasCurrencyTag = /\b(BRL|USDT|USD|EUR)\b/i.test(line);
     const hasPercentTag = /%/.test(line);
     const hasProfitRS = /R[\$S]/i.test(line);
     const hasBackLay = /\b(BACK|LAY)\b/i.test(line);
@@ -359,7 +360,7 @@ export function parseOcrCalculatorText(rawText: string): OcrParseResult {
         stake: leg2Stake,
         odd: uniqueCardOdds[1],
         type: 'back',
-        currency: hasSxBet ? 'USD' : 'BRL',
+        currency: hasSxBet ? 'USDT' : 'BRL',
         commission: hasSxBet ? 1 : 0,
         cashback: 0,
         boost: 0,

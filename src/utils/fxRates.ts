@@ -1,8 +1,9 @@
-export type LegCurrency = 'BRL' | 'USD' | 'EUR';
+export type LegCurrency = 'BRL' | 'USD' | 'USDT' | 'EUR';
 
 export interface FxRatesToBRL {
   BRL: number;
   USD: number;
+  USDT?: number;
   EUR: number;
   updatedAt?: string;
   isLive?: boolean;
@@ -13,6 +14,7 @@ const FX_BRL_CACHE_KEY = 'oddsync_fx_to_brl_v1';
 export const DEFAULT_FX_TO_BRL: FxRatesToBRL = {
   BRL: 1,
   USD: 5.67,
+  USDT: 5.67,
   EUR: 6.16,
   isLive: false,
 };
@@ -25,6 +27,12 @@ export function loadCachedFxRatesToBRL(): FxRatesToBRL {
     return {
       BRL: 1,
       USD: typeof parsed.USD === 'number' && parsed.USD > 0 ? parsed.USD : DEFAULT_FX_TO_BRL.USD,
+      USDT:
+        typeof parsed.USDT === 'number' && parsed.USDT > 0
+          ? parsed.USDT
+          : typeof parsed.USD === 'number' && parsed.USD > 0
+            ? parsed.USD
+            : DEFAULT_FX_TO_BRL.USD,
       EUR: typeof parsed.EUR === 'number' && parsed.EUR > 0 ? parsed.EUR : DEFAULT_FX_TO_BRL.EUR,
       updatedAt: parsed.updatedAt,
       isLive: Boolean(parsed.isLive),
@@ -70,6 +78,7 @@ export async function fetchFxRatesToBRL(): Promise<FxRatesToBRL> {
         const next: FxRatesToBRL = {
           BRL: 1,
           USD: Math.round(usdRate * 10000) / 10000,
+          USDT: Math.round(usdRate * 10000) / 10000,
           EUR: Math.round(eurRate * 10000) / 10000,
           updatedAt: new Date().toLocaleTimeString('pt-BR', {
             hour: '2-digit',
@@ -109,6 +118,7 @@ export async function fetchFxRatesToBRL(): Promise<FxRatesToBRL> {
       const next: FxRatesToBRL = {
         BRL: 1,
         USD: Math.round((1 / usdPerBrl) * 10000) / 10000,
+        USDT: Math.round((1 / usdPerBrl) * 10000) / 10000,
         EUR: Math.round((1 / eurPerBrl) * 10000) / 10000,
         updatedAt: new Date().toLocaleTimeString('pt-BR', {
           hour: '2-digit',
@@ -134,10 +144,12 @@ export function getCurrencyRateToBRL(
   rates: FxRatesToBRL
 ): number {
   if (!currency || currency === 'BRL') return 1;
+  if (currency === 'USDT') return rates.USDT ?? rates.USD ?? 1;
   return rates[currency] ?? 1;
 }
 
 export function getCurrencySymbol(currency: LegCurrency | undefined): string {
+  if (currency === 'USDT') return 'USDT';
   if (currency === 'USD') return 'US$';
   if (currency === 'EUR') return '€';
   return 'R$';

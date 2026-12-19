@@ -98,50 +98,78 @@ export async function verifyEventOnline(
 
     if (parts.length >= 2) {
       const [teamA, teamB] = [parts[0], parts.slice(1).join(' ')];
-      const tsdbRes = await fetch(
-        `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(`${teamA} vs ${teamB}`)}`
-      );
-      if (tsdbRes.ok) {
-        const tsdbJson = (await tsdbRes.json()) as {
-          event?: Array<{
-            strHomeTeam?: string;
-            strAwayTeam?: string;
-            strSport?: string;
-            strLeague?: string;
-            dateEvent?: string;
-            strTime?: string;
-          }> | null;
-        };
-        const first = tsdbJson.event?.[0];
-        if (first?.strHomeTeam && first?.strAwayTeam) {
-          const sportNorm = normalizeBasic(first.strSport || '');
-          const isTwoWay =
-            sportNorm.includes('basketball') ||
-            sportNorm.includes('tennis') ||
-            sportNorm.includes('volleyball') ||
-            sportNorm.includes('fighting') ||
-            sportNorm.includes('baseball') ||
-            sportNorm.includes('american football')
-              ? true
-              : sportNorm.includes('soccer') || sportNorm === 'football'
-                ? false
-                : null;
+      const queries = [
+        dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO)
+          ? `https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d=${dateISO}&s=Soccer`
+          : '',
+        `https://www.thesportsdb.com/api/v1/json/3/searchevents.php?e=${encodeURIComponent(`${teamA} vs ${teamB}`)}`,
+      ].filter(Boolean);
 
-          const result: OnlineEventVerification = {
-            status: 'confirmed',
-            source: 'TheSportsDB',
-            matchedEvent: {
-              homeTeam: first.strHomeTeam,
-              awayTeam: first.strAwayTeam,
-              sport: first.strSport || 'Esporte',
-              league: first.strLeague || '',
-              isTwoWay,
-              dateISO: first.dateEvent || dateISO,
-              timeLabel: first.strTime ? first.strTime.slice(0, 5) : '',
-            },
+      for (const qUrl of queries) {
+        try {
+          const tsdbRes = await fetch(qUrl);
+          if (!tsdbRes.ok) continue;
+          const tsdbJson = (await tsdbRes.json()) as {
+            events?: Array<{
+              strHomeTeam?: string;
+              strAwayTeam?: string;
+              strSport?: string;
+              strLeague?: string;
+              dateEvent?: string;
+              strTime?: string;
+            }> | null;
+            event?: Array<{
+              strHomeTeam?: string;
+              strAwayTeam?: string;
+              strSport?: string;
+              strLeague?: string;
+              dateEvent?: string;
+              strTime?: string;
+            }> | null;
           };
-          cache.set(key, result);
-          return result;
+          const list = tsdbJson.events ?? tsdbJson.event ?? [];
+          const normA = normalizeBasic(teamA).replace(/s$/, '');
+          const normB = normalizeBasic(teamB).replace(/s$/, '');
+          const matched = list.find((ev) => {
+            const h = normalizeBasic(ev.strHomeTeam || '').replace(/s$/, '');
+            const a = normalizeBasic(ev.strAwayTeam || '').replace(/s$/, '');
+            return (
+              ((h.includes(normA) || normA.includes(h)) && (a.includes(normB) || normB.includes(a))) ||
+              ((h.includes(normB) || normB.includes(h)) && (a.includes(normA) || normA.includes(a)))
+            );
+          });
+          if (matched?.strHomeTeam && matched?.strAwayTeam) {
+            const sportNorm = normalizeBasic(matched.strSport || '');
+            const isTwoWay =
+              sportNorm.includes('basketball') ||
+              sportNorm.includes('tennis') ||
+              sportNorm.includes('volleyball') ||
+              sportNorm.includes('fighting') ||
+              sportNorm.includes('baseball') ||
+              sportNorm.includes('american football')
+                ? true
+                : sportNorm.includes('soccer') || sportNorm === 'football'
+                  ? false
+                  : null;
+
+            const result: OnlineEventVerification = {
+              status: 'confirmed',
+              source: 'TheSportsDB',
+              matchedEvent: {
+                homeTeam: matched.strHomeTeam,
+                awayTeam: matched.strAwayTeam,
+                sport: matched.strSport || 'Esporte',
+                league: matched.strLeague || '',
+                isTwoWay,
+                dateISO: matched.dateEvent || dateISO,
+                timeLabel: matched.strTime ? matched.strTime.slice(0, 5) : '',
+              },
+            };
+            cache.set(key, result);
+            return result;
+          }
+        } catch {
+          // tenta próxima URL
         }
       }
     }

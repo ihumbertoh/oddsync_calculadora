@@ -2,7 +2,7 @@ export type CalcMode = 'arbitragem' | 'duplo';
 export type BetType = 'back' | 'lay';
 export type RoundingStep = 0 | 1 | 5 | 10;
 export type SurebetStatus = 'open' | 'settled';
-export type LegCurrency = 'BRL' | 'USD' | 'EUR';
+export type LegCurrency = 'BRL' | 'USD' | 'USDT' | 'EUR';
 
 export interface SubBookmakerEntry {
   id: string;
@@ -49,6 +49,8 @@ export interface SurebetRecord {
   id: string;
   event: string;
   eventDate: string; // YYYY-MM-DD
+  eventTime?: string; // HH:MM (horário local de início para lembrete -30min)
+  reminderDismissed?: boolean;
   mode: CalcMode;
   targetLegId?: string;
   legs: SurebetLeg[];
